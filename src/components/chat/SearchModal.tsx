@@ -115,7 +115,7 @@ export function SearchModal({
       <div role="dialog" aria-modal="true" aria-label="Search" className="menu-pop flex h-[min(856px,calc(100dvh-max(12px,min(112px,10dvh))-12px))] w-full max-w-[744px] flex-col overflow-hidden rounded-[var(--radius-field)] bg-surface shadow-[var(--shadow-lifted)]">
         {/* The box itself: what you type filters everything below. */}
         <label className="flex shrink-0 items-center gap-[12px] border-b border-solid border-rule py-[16px] pr-[16px] pl-[24px] max-[559px]:pl-[16px]">
-          <TintIcon src={iconSearch} size={24} className="shrink-0 text-grey-900" />
+          <TintIcon src={iconSearch} size={20} className="shrink-0 text-grey-900" />
           <input
             ref={input}
             type="search"
