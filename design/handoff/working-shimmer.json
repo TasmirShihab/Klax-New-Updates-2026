@@ -1,0 +1,91 @@
+{
+  "$schema": "https://design-tokens.github.io/community-group/format/",
+  "name": "Working shimmer",
+  "version": "1.0.0",
+  "updated": "2026-11-10",
+  "$description": "Shows that an agent is working on a chat. A yellow-black-yellow band sweeps through the text of that chat's title in the agent chat sidebar.",
+  "workingShimmer": {
+    "color": {
+      "yellow": {
+        "$type": "color",
+        "$value": "#F9FF2E",
+        "token": "--color-brand-300",
+        "$description": "Buddy's brand yellow. Use the token, not the hex."
+      },
+      "ink": {
+        "$type": "color",
+        "$value": "#000000",
+        "token": "--color-grey-950"
+      }
+    },
+    "gradient": {
+      "$type": "gradient",
+      "angle": "90deg",
+      "$value": [
+        { "color": "{workingShimmer.color.yellow}", "position": 0 },
+        { "color": "{workingShimmer.color.ink}", "position": 0.5 },
+        { "color": "{workingShimmer.color.yellow}", "position": 1 }
+      ],
+      "backgroundSize": "200% 100%",
+      "backgroundClip": "text",
+      "textColor": "transparent",
+      "$description": "The gradient is twice the text's width, so half of it shows at a time. Font size, weight and line height stay as the row already sets them."
+    },
+    "animation": {
+      "name": "text-working",
+      "duration": { "$type": "duration", "$value": "1.8s" },
+      "easing": "linear",
+      "iterations": "infinite",
+      "direction": "left to right",
+      "keyframes": {
+        "from": { "backgroundPosition": "0% 0" },
+        "to": { "backgroundPosition": "-200% 0" }
+      },
+      "animatedProperties": ["background-position"],
+      "onStop": "Text returns to its normal colour on the next frame, with no fade."
+    },
+    "rules": {
+      "scope": "Agent chat sidebar only. The chat header, message list and composer do not use it.",
+      "states": [
+        { "group": "open", "chatWorking": true, "shimmerOn": "chat title" },
+        { "group": "folded", "chatWorking": true, "shimmerOn": "agent name in the group header" },
+        { "group": "open or folded", "chatWorking": false, "shimmerOn": "nothing" }
+      ],
+      "notes": [
+        "Applies to every group, including Buddy's.",
+        "A folded group shimmers if any of its chats is working. Unfolding it moves the shimmer back to that chat's title.",
+        "While the search box filters the list, groups are forced open, so the shimmer shows on chat titles.",
+        "The selected chat keeps its Medium weight while it shimmers.",
+        "Starts when the agent starts working on the chat and stops when it finishes, fails or is stopped. The backend owns this state; the UI only reads it.",
+        "Apply the class to the text span, not the row, so the gradient matches the text's own width. The span keeps truncate, so long titles still end in an ellipsis."
+      ]
+    },
+    "accessibility": {
+      "screenReaderSuffix": {
+        "text": ", working",
+        "placement": "Visually hidden span after the shimmering text, inside the same button. Reads as \"Scout, working\"."
+      },
+      "reducedMotion": {
+        "mediaQuery": "(prefers-reduced-motion: reduce)",
+        "animation": "none",
+        "background": "none",
+        "textColor": "{workingShimmer.color.ink}",
+        "underline": {
+          "thickness": "2px",
+          "color": "{workingShimmer.color.yellow}",
+          "offset": "4px"
+        }
+      },
+      "focusAndHover": "Unchanged. The focus ring and row hover tint work the same on a shimmering row.",
+      "knownTradeOff": "Brand yellow on white is about 1.1:1, so letters under the yellow part of the band briefly fade. This is intended; the screen-reader label and the moving black band carry the state."
+    },
+    "css": ".text-working {\n  background-image: linear-gradient(90deg, var(--color-brand-300) 0%, var(--color-grey-950) 50%, var(--color-brand-300) 100%);\n  background-size: 200% 100%;\n  -webkit-background-clip: text;\n  background-clip: text;\n  color: transparent;\n  animation: text-working 1.8s linear infinite;\n}\n\n@keyframes text-working {\n  from { background-position: 0% 0; }\n  to { background-position: -200% 0; }\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .text-working {\n    animation: none;\n    background: none;\n    color: var(--color-grey-950);\n    text-decoration: underline 2px var(--color-brand-300);\n    text-underline-offset: 4px;\n  }\n}",
+    "source": {
+      "css": "src/index.css (.text-working)",
+      "chatTitle": "src/components/chat/ChatSidebar.tsx (ThreadRow)",
+      "groupName": "src/components/chat/ChatSidebar.tsx (GroupName)",
+      "state": "src/pages/agent/AgentChat.tsx (working list passed to the sidebar)"
+    },
+    "prototypeOnly": "The prototype marks a chat as working for 6s after a message is sent, and starts Siera's chat as working. Not part of the spec; wire the real agent state."
+  }
+}

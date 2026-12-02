@@ -1,0 +1,28 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "klax-web",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev"
+      ],
+      "port": 5173
+    },
+    {
+      "name": "klax-version-1",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "versions/version-1/app",
+        "--config",
+        "versions/version-1/app/vite.config.ts",
+        "--port",
+        "5174",
+        "--strictPort"
+      ],
+      "port": 5174
+    }
+  ]
+}

@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Working Shimmer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500&family=JetBrains+Mono:wght@400&display=swap" />
+<style>
+  /* Klax tokens used by this spec (from src/styles/tokens.css). */
+  :root {
+    --color-brand-300: #f9ff2e;
+    --color-grey-50: #f6f6f6;
+    --color-grey-500: #6d6d6d;
+    --color-grey-600: #5d5d5d;
+    --color-grey-900: #3d3d3d;
+    --color-grey-950: #000000;
+    --color-surface: #ffffff;
+    --color-canvas: #fafafa;
+    --color-rule: #e7e7e7;
+    --radius-xs: 8px;
+    --radius-card: 14px;
+    --font-sans: 'Poppins', ui-sans-serif, system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    color-scheme: light;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--color-canvas);
+    color: var(--color-grey-950);
+    font: 400 14px/1.6 var(--font-sans);
+  }
+  .page {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 48px max(16px, env(safe-area-inset-right, 0px)) 80px max(16px, env(safe-area-inset-left, 0px));
+    display: flex;
+    flex-direction: column;
+    gap: 48px;
+  }
+  header { display: flex; flex-direction: column; gap: 8px; }
+  .eyebrow { font-size: 12px; color: var(--color-grey-600); letter-spacing: 0.04em; }
+  h1 { margin: 0; font-size: 28px; font-weight: 500; line-height: 1.25; text-wrap: balance; }
+  h2 { margin: 0; font-size: 18px; font-weight: 500; }
+  .lead { margin: 0; max-width: 62ch; color: var(--color-grey-900); font-size: 15px; }
+  section { display: flex; flex-direction: column; gap: 16px; }
+  section > p { margin: 0; max-width: 65ch; color: var(--color-grey-900); }
+  code, pre { font-family: var(--font-mono); font-size: 12.5px; }
+  p code, td code, li code { background: var(--color-grey-50); border-radius: 4px; padding: 1px 5px; }
+
+  /* ---------- The spec itself ---------- */
+  .text-working {
+    background-image: linear-gradient(90deg, var(--color-brand-300) 0%, var(--color-grey-950) 50%, var(--color-brand-300) 100%);
+    background-size: 200% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: text-working 1.8s linear infinite;
+  }
+  @keyframes text-working {
+    from { background-position: 0% 0; }
+    to { background-position: -200% 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .text-working {
+      animation: none;
+      background: none;
+      color: var(--color-grey-950);
+      text-decoration: underline 2px var(--color-brand-300);
+      text-underline-offset: 4px;
+    }
+  }
+  /* Same fallback, switched on by the demo's "Preview reduced motion" box. */
+  .preview-reduced .text-working {
+    animation: none;
+    background: none;
+    color: var(--color-grey-950);
+    text-decoration: underline 2px var(--color-brand-300);
+    text-underline-offset: 4px;
+  }
+  .sr-only {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+  }
+
+  /* ---------- Live demo ---------- */
+  .demo {
+    display: grid;
+    grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
+  }
+  @media (max-width: 720px) { .demo { grid-template-columns: minmax(0, 1fr); } }
+
+  .sidebar {
+    background: var(--color-surface);
+    border: 1px solid var(--color-rule);
+    border-radius: var(--radius-card);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .sidebar-label { display: flex; justify-content: space-between; padding: 4px 10px 8px; color: var(--color-grey-500); }
+  .group-head {
+    display: flex; align-items: center; gap: 8px;
+    width: 100%; height: 40px; padding: 0 10px;
+    border: 0; border-radius: var(--radius-xs);
+    background: transparent; font: inherit; text-align: left; cursor: pointer;
+  }
+  .group-head:hover { background: var(--color-grey-50); }
+  .group-head.holds-active { background: var(--color-grey-50); }
+  .group-head:focus-visible, .chat:focus-visible, .copy:focus-visible { outline: 2px solid var(--color-grey-950); outline-offset: 2px; }
+  .avatar { width: 28px; height: 28px; border-radius: 999px; border: 1px solid var(--color-grey-50); flex-shrink: 0; object-fit: cover; background: var(--color-surface); }
+  .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+  .chev { flex-shrink: 0; color: var(--color-grey-600); transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1); }
+  .group-head[aria-expanded="true"] .chev { transform: rotate(90deg); }
+  .chats { list-style: none; margin: 0; padding: 2px 0 6px; }
+  .chat {
+    display: flex; align-items: center; width: 100%; height: 36px; padding: 0 12px 0 34px;
+    border: 0; border-radius: var(--radius-xs); background: transparent;
+    font: inherit; color: var(--color-grey-900); text-align: left; cursor: pointer;
+  }
+  .chat:hover { background: var(--color-grey-50); }
+  .chat[aria-current="page"] { color: var(--color-grey-950); font-weight: 500; }
+  .chat .label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .controls {
+    background: var(--color-surface);
+    border: 1px solid var(--color-rule);
+    border-radius: var(--radius-card);
+    padding: 20px;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  .controls h3 { margin: 0; font-size: 14px; font-weight: 500; }
+  .controls label { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; color: var(--color-grey-900); }
+  .controls input { margin-top: 4px; accent-color: var(--color-grey-950); width: 16px; height: 16px; flex-shrink: 0; }
+  .controls .hint { margin: 0; font-size: 12.5px; color: var(--color-grey-600); border-top: 1px solid var(--color-rule); padding-top: 12px; }
+
+  /* ---------- Tables, lists, code ---------- */
+  .table-wrap { overflow-x: auto; border: 1px solid var(--color-rule); border-radius: var(--radius-card); background: var(--color-surface); }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; vertical-align: top; padding: 10px 16px; border-bottom: 1px solid var(--color-rule); }
+  tr:last-child td { border-bottom: 0; }
+  th { font-weight: 500; font-size: 12.5px; color: var(--color-grey-600); background: var(--color-grey-50); }
+  td:first-child { white-space: nowrap; color: var(--color-grey-900); }
+  .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--color-rule); vertical-align: -1px; margin-right: 6px; }
+  ul.plain { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; max-width: 70ch; color: var(--color-grey-900); }
+  ul.plain strong { font-weight: 500; color: var(--color-grey-950); }
+
+  .code {
+    position: relative;
+    background: var(--color-surface);
+    border: 1px solid var(--color-rule);
+    border-radius: var(--radius-card);
+  }
+  .code pre { margin: 0; padding: 20px; overflow-x: auto; line-height: 1.65; color: var(--color-grey-950); }
+  .code-bar { display: flex; justify-content: space-between; align-items: center; padding: 8px 8px 8px 20px; border-bottom: 1px solid var(--color-rule); font-size: 12.5px; color: var(--color-grey-600); }
+  .copy {
+    border: 1px solid var(--color-rule); background: var(--color-surface); border-radius: 999px;
+    padding: 4px 14px; font: 500 12.5px var(--font-sans); color: var(--color-grey-950); cursor: pointer;
+  }
+  .copy:hover { background: var(--color-grey-50); }
+  footer { color: var(--color-grey-600); font-size: 12.5px; }
+</style>
+</head>
+<body>
+<main class="page">
+  <header>
+    <span class="eyebrow">Klax · Agent chat sidebar · Updated 10 Nov 2026</span>
+    <h1>Working Shimmer</h1>
+    <p class="lead">When an agent is working on a chat, that chat's title shimmers: a yellow–black–yellow band sweeps through the letters every 1.8 s. When the agent's group is folded, the agent's name shimmers instead.</p>
+  </header>
+
+  <section aria-labelledby="demo-h">
+    <h2 id="demo-h">Live demo</h2>
+    <div class="demo">
+      <nav class="sidebar" aria-label="Sample chat list" id="sidebar">
+        <div class="sidebar-label"><span>Agents</span><span aria-hidden="true">···</span></div>
+
+        <div class="group" data-agent="scout">
+          <button class="group-head holds-active" aria-expanded="true" aria-controls="chats-scout">
+            <img class="avatar" alt="" src="data:image/png;base64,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" />
+            <span class="name" data-name>Scout</span>
+            <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+          </button>
+          <ul class="chats" id="chats-scout">
+            <li><button class="chat" aria-current="page" data-chat="outreach"><span class="label">Prepare thoughtful outreach</span></button></li>
+            <li><button class="chat" data-chat="general"><span class="label">General assistance needed</span></button></li>
+          </ul>
+        </div>
+
+        <div class="group" data-agent="siera">
+          <button class="group-head" aria-expanded="false" aria-controls="chats-siera">
+            <img class="avatar" alt="" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEQAAABECAYAAAA4E5OyAAAACXBIWXMAABYlAAAWJQFJUiTwAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAOdEVYdFNvZnR3YXJlAEZpZ21hnrGWYwAADxtJREFUeAHVXFuQFOUVPtPTc9mZWXYWBISorBg1SmQXNIrxNl6wxETFmEoqKasgD4lVqUqAqjwm5fqaPETMQx5SKVZzqVSlUoIaJXhbTKFoRVkoSpGIDIoiCuwse5lrT+f7/p7Z7Z3p28zuIjlbvd3Tl7///v5z+8853SE5R5TP53sMw8homtaHZZlpmn3cj3WP/bxQKJTFvhzWOaz3V6vVIeweSqVSQ3IOKCRzRHiY9Pj4+PpwOHwbttdjV1pmRjkAOVipVHYkk8ntBEzmgGYdEHBCpgbABrGBwJHHahDHhrAcw5IFWLmOjo5sw/XkpDTO7wEAveQkLKvwe5n9PFw7UC6Xt54rzmmZCASWVycmJkzbwt+b+JAyQ2IbY2NjGxvvwd+jo6MZOV8Io9fb0MlhiMqjFBmZIyI4uMc2LNn6fQuFwtO45zL5sqimI/rPJRBOfQDXbLYDA7D6ZQbUlg6hZcDNqdh6+RvynNV1fStkfk4UnR9B0fbAGm2i7qntykI3ZdC/Y9IitQxIqVTagA48jk0qPolEIgREzgcCKAJFq9Y10/1YIpF4vJU2WgIE7EiR6Oc2OEItBKUdMk3+EzHKpoQjVhv27ZAmbRH6p0ABt1jtABRwS3/Q6wM/TSMY5IyZ0BtPlGV5RpMDfzPkoutD0nWJJkNPVaT3B7qMnjRl/vKwLPp6+14BQQEnq+1WQAl0RzsYBIKAzJT+/sOiVCum6/HML2OyeOXM3CRyCURcbQcFxfeOdjBisZhAcUq7VMWAVctYwM2lUVNKE+7nphaHlNiEwYjaDJiR+qRYLKrtIKB4AgLbvgkNKqXULmeYVYwUBqlS5HYzR+TzIrv3lmQkZ8raTETmd2uOnQzHQqJHsd0GczZwyo8AyoDbua6A0LSCO/ZhM92OzqgSiAKWoimmy/E9e8uya3dBciNT+zM3ReX2m52BUR3WQxKNt8411CfUK7Q+sDx9bibZFRD4GVmslrUDBrmhUnDmCNLBQ4Y8s7MgJz6rOh6f1xmSm6+PyNo7YqK7WHQ9Co5JcMQlMJFLatZnCFxyu9ME0bG5ut6gSaXeCGpaKR7lcXCFi7I8kjXkuV1F+eBDI0hz4JKQ3HtXXG641llOqGOiyZBoAcWIJpmgUK+46ZOQw0UUlaPcjsfjgcGgCJTGcL3RDMZHn1TlhReL4IyKOHUgUsVo47KiZorhcDsCc/+6uFy70vnJIx24Pi4B+zmlZLG9qnG23HR7iMrTWDGOkYtGo4HmJQYsR3miWURyUJQ7/lWQdw5UlGVpvHEMQCQAZNi0ulENmZLHUoCYOAlTzyVhWXdXVK6+ohkYHaBEAoJSFx0M9iBFp7Ffk1SLZbyKzSz0xpPQH4/6NW6ZUIsdp9oReXGwJK/tLUptMKbdMAoAUmAWzUWF+QGzcoUu998DP2XhdMUbFBT0dTssaAabaQBze2dn56C9f7YHyb+KkzNgpc2ISlH3b/NqmGJSHiMoFhi0bK/sKckrrxUVKHZSQIAjUrhGMwOKIU4jMG6idNOaiNx9W3SaRaJOCUd9mx6g0QCH9DdyyeRtwEZ9ME00s1nI2Kp0Os2olycgxbMWGATmrf+U5Z8vTzeh9RsQiKRNNFolxTF45gKAaeSYCMzw9VC631obk86U1X48HfKzPgO5XG4LDAZ15TQumRRG2OjNVKDgkMHu7u6cXQScqFy0wHjvsCE7YEI/+bSZuWMAIGm0D0SdtFo7HVVpEqUyLNqeN8voR0XWrI7IOgBTGjMl1ul9Tz4j4iiPk0ugLzn4g+pe/MdACw4wBipwWvrFh8gRlQkLsF27i9PAsJSlyIJySOZVQjMGw04KmKom3RVNEgroqWNnhk15/uWS5AvWFKFc8G8PUrGVazz/hnpgSwHC6Lh6GMhTkKCK4XGzJMRjnqG5KszZIEiOAqbLcL+H8pC9mVxxSe2Z01CyD6i21T9NU4BAlgbEhxR3FN3vFPLpxGxSyAN0OomVkn9naHFqmxn+q6vn2/gPlmXQr4E6d5TOWkvMwS6StfXq3C6aw7NGzKl+qb7S0vlgAu7YwTUsq2IKvWZdKD/ZIOJC+fxoryFD2yyvc6mEpRgPyQcdU16ojl5cPTHzmIkXfYSROBWdGo009NU3RiOy+1eW47N0dViue0RXfpKXa8+8EEzwMeZ9GLVXgNRiHL4JHyuWARN4ajrsyQYvtAROJjy9D+kSTbUfP3GjoT9DeTawiN7ACYy3kBiW1HRvfUbLSqNCZ43YqRwrdvgDEmxOpmgsbAVNUytM+ezzqswGRRFvnQ9lahrWvCcIVRkG6fA+B89O/4uWZpUOG8x0odSSyt6NlyUwwTLKyQOmDC82lJ8wG7TwAk3WpCMyQQctoBGjEaC18XLUmFqlD8YkvI4f3dyJuUtWfMgwgpuQ8XBVRj4JybprYnJd78wC0nZ66/dlmQi3ZsrIUV6RNuaZCQiYoo+nKYcEgHgmmWjGpIV+UGQYG9n3p4pEEjJrdOpdeKotqiUGs730CGf2dc+cgKh8aDtZLi+CoypnAcqhNysy2zThP3mbRn4OWs3ScLMnsG00W+NSRR92tKCFzxOaW2fBhyJw4C4oWzNhiiNcCfkiYumfL4sCAxKa5anJIgCxtNgcQU5Dwk4DlONwvM7hLGCSCAh1h/LSguqReV/REMO0xKEAV/5si3zWbQOjc0lILlypqWnyOFKYn+6rYqasKY75OB6cU0q4pIiJVDJmjVzXxbYR9BlM1pvUlGrWHg+htXEHxNboklUalpja3vqHCTl6pDVdsaRomYlFKzS55vthRLimGk/Bbzm805AFcGROw8wHNbFU4K+ly/Lr/k7paAgjaj7FCbAy6VoeOMeeKYessRqwkSgyoQBVDxwpr3FNYcoeFStN+bVvh2UUHPbEU3n5zR/H5ehxQ3oyYUkvswDr9JjeE6ZCQDH2AwTM0MM18zQanJGsuoEPIKSw7t8Dsu2w7u4rxGoDnrowJHGkF/YOleXjE4Z8jvnRS69b6cZ5F1vnxF2YgyY9h3sEUr4cSM2332r6gvDHfopMnUP6/K5Ss8ai+BJjoKNhxkEZXUck3HasLlzFEVMN86UXTQ3f0loUvTQy/dzJa/FcEyq2Gly3hAM4yeCM+rPv41yGpZIEJON3odM0+uGHOuSv/8jLYQc9UgEwOQQp4jCvCYYTsW9UtwLFJXixx94w5MpvhmXLxgTYVuQiKNg8QoEnD1oPXFfWSjw0yxy7aZSFCzS5D6mJRv0RDjZrUIAgDzWk17w0uu09fpZGlSdErWx+nRbMD8nPfpyQ9/5bkWdfKMnHnzYDUwAwJQCRwkyVAaVTAIlm9/BzhsoBL+3TJNIVktPvm/L+sxXlBDKEMApOoHiQ2wyXUBzzwLfeiDxwhqUazce1iO/Un5lKWlkm5pTIcOcOxgOQfmDUaKtXA0wyGw6huasu19Xy5jtlef7FEoK+09m6qlz5qugQIwN/nVVd6Mge2WWoxU4E4QgCTqPoXd5FPJByljtviUrmJnCFy/Rej/n7T4gns9xcxZPVNfxXD5DUKpA9AWEZAq2N6WJpb0AqYOVVAObtCrJ3RTk7Nh08itEZcMi+cFl6kE9YBBNsl0SCdhj5zZzuLh7kCCbBk0nxJD0mvgSVsaEW/lCxVYXf8PBwup60gQh11wrvN4pLoopxkeKYv39QRrTq2Z0l2XewjARW8/mMvSawdJWtgDF9jhEP8bh8eVge/m6HzJ/vb+0IRiThet4AC2fsiX1IRzej8ErquAGEnuQ2wmibxYfIJUFKECKQ3+/cF5PNjyRljUNJA63RGETis6gJvVKVM+AKJzCuuCwsv/hpUn7+k0QgMKjrgnAHdGc/1wBmgBioa+sH64nuWoXNpdjlmcpU5Q+IW5otzMNOnzFlJ9Kde98OFhK4BCZ5/b0xxRmtEAtpIjFP4AawbMEz0+VgUVAfFSoPOCa7WUwSj8ez4pPbpbUpjbc+BfsCTthfYKqPHHVWRExeE4hV17Q+GWedCOtFfGgAIjLE+jnXZDepgUv6scu3CrhcMKWSb95/5CVDRo5NV4zMzF92ty6J+dbvA+9V5Jnni3LyC4vNUji+Ftn8zM3RSRN66LmKmvRJQztX3o+IfkMkjmIcTYlvkQ880kFkGygFyzzLIUh1LmH9OtioRwJQCXlew+bBnjpkyuu/LTmee9mdYVnxvekj/87+CkAxmkzo5wdN2fs753auflCXr94zJUrUG7HOQG66vah3Owb+QfuxJp4EYltgl/dhzYL6QHWpUWjzsjbFKVUPKTIcnm91r+7UFcV9blTOTx1jADkWgDNU3/BM9QpniEqTAWl6WtZc1Qt1WXpkBowdRpC9i7RYFTgbRGsSFIx6HTwJ68ecvHLH4a+VCRCYSTSDdQ5Te7jSEQ+T10p9qdczUl9wAOhrBC0M5LOQQ0DZrq6ufsd2nXbWygQoWzk20goojD0sWa3J8jvCkrgAiWnINZcE/AdGsXpuDW5CWeu+GEEkXhvtQtspq52FV2pyxT26GoCgZNMbfM8v43aeZ4t8xw06RJleKNiW34v5956SnDppqurEOMzhLWvcC3G96N33K5JF8IjqLDVPkxvXRCDawcGoVzGTWD8HteA6PfHUmLhwoB19QqLbPjZmquk3R7KMYAYneFoLgFASKGKnz1ZVG3yXJp9nu8HbqL9UZPWp/JgXGOqeEoD4Lh1rsbjdCqeMjVXl+HG+3RSSRYs0WbCgVo9Kf8y0vNymBDqGSKuFK2lCCcrERFVOnEAUDlZn0aKwLFwYXGfYwXDTG20RQam/6AduMc93AgCTr7KOjIz0y1xQIyhgR/N8I/aJfWsXjJa9Br4WCkX7qNReQmzl5YC5JvtLiKBcTYE+2UobbT0JEzu42WD99XO+QgK9cgxAHZUvgcAYzKv01d0D9G1/Mpl8YLYT+L5kFyEsR7FsNs/xi8y1l6mH6/041y9TNxG5hW9Q2IHB1HqbOYevnTsBwe8MQHf0yvlCTh9D4G86d7MBTu1jCJudPrgwmx9DmHVtiE7zfbZNWDY2HMpCxwwxOybWPMn3cxk4p4c1cNjNOE2P7TSG+wZw3g57LGM2aM7MQ42t1wMElkxnZBY+qAKQtgOE3f9XH1RxI3IOVqyJ7WXq0LReOEibDp/c4Rr7Ge/M0mIwu9jISXNF/wNobb42XRWIWAAAAABJRU5ErkJggg==" />
+            <span class="name" data-name>Siera - who is managing partner onboarding</span>
+            <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+          </button>
+          <ul class="chats" id="chats-siera" hidden>
+            <li><button class="chat" data-chat="partners"><span class="label">Partner onboarding checklist</span></button></li>
+          </ul>
+        </div>
+
+        <div class="group" data-agent="invoice">
+          <button class="group-head" aria-expanded="false" aria-controls="chats-invoice">
+            <img class="avatar" alt="" src="data:image/png;base64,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" />
+            <span class="name" data-name>Invoice chaser</span>
+            <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+          </button>
+          <ul class="chats" id="chats-invoice" hidden>
+            <li><button class="chat" data-chat="overdue"><span class="label">Follow up on overdue invoices</span></button></li>
+          </ul>
+        </div>
+      </nav>
+
+      <div class="controls">
+        <h3>Try the states</h3>
+        <label><input type="checkbox" id="w-outreach" checked /> Scout is working on “Prepare thoughtful outreach”</label>
+        <label><input type="checkbox" id="w-partners" checked /> Siera is working on “Partner onboarding checklist”</label>
+        <label><input type="checkbox" id="w-overdue" /> Invoice chaser is working on “Follow up on overdue invoices”</label>
+        <label><input type="checkbox" id="reduced" /> Preview reduced motion</label>
+        <p class="hint">Click an agent's name to fold or unfold its group. A working chat shimmers on its title when the group is open, and on the agent's name when it is folded.</p>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="when-h">
+    <h2 id="when-h">When it shows</h2>
+    <p>The shimmer follows the agent's working state for each chat and appears on exactly one text in the sidebar per working chat.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Agent group</th><th>Chat is working</th><th>Shimmer goes on</th></tr></thead>
+        <tbody>
+          <tr><td>Open</td><td>Yes</td><td>The chat's title</td></tr>
+          <tr><td>Folded</td><td>Yes</td><td>The agent's name in the group header</td></tr>
+          <tr><td>Open or folded</td><td>No</td><td>Nothing</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <ul class="plain">
+      <li>The same rule applies to every group, including Buddy's.</li>
+      <li>A folded group shimmers if any of its chats is working. Unfolding it moves the shimmer back to that chat's title.</li>
+      <li>While the search box filters the list, groups are forced open, so the shimmer shows on chat titles.</li>
+      <li>The selected chat keeps its Medium weight while it shimmers.</li>
+      <li>It starts when the agent starts working on the chat and stops when the agent finishes, fails or is stopped. The backend owns that state; the UI only reads it.</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="visual-h">
+    <h2 id="visual-h">Visual</h2>
+    <p>The text is painted with a horizontal gradient clipped to the letters, so only the glyphs carry colour. Use the tokens, not the hex values.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Property</th><th>Value</th></tr></thead>
+        <tbody>
+          <tr><td>Gradient</td><td><code>linear-gradient(90deg, yellow 0%, ink 50%, yellow 100%)</code></td></tr>
+          <tr><td>Yellow</td><td><span class="swatch" style="background: var(--color-brand-300)"></span><code>#F9FF2E</code> · token <code>--color-brand-300</code></td></tr>
+          <tr><td>Ink</td><td><span class="swatch" style="background: var(--color-grey-950)"></span><code>#000000</code> · token <code>--color-grey-950</code></td></tr>
+          <tr><td>Background size</td><td><code>200% 100%</code>, twice the text's width, so half the gradient shows at a time</td></tr>
+          <tr><td>Background clip</td><td><code>text</code>, plus <code>-webkit-background-clip: text</code></td></tr>
+          <tr><td>Text colour</td><td><code>transparent</code></td></tr>
+          <tr><td>Size, weight, line height</td><td>Unchanged from the row's own style</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section aria-labelledby="motion-h">
+    <h2 id="motion-h">Motion</h2>
+    <p>The band moves left to right at a steady pace and loops with no visible seam, because the gradient starts and ends on yellow. When the shimmer turns off, the text returns to its normal colour on the next frame, with no fade.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Property</th><th>Value</th></tr></thead>
+        <tbody>
+          <tr><td>Duration</td><td>1.8 s per loop</td></tr>
+          <tr><td>Easing</td><td><code>linear</code></td></tr>
+          <tr><td>Iterations</td><td><code>infinite</code>, until the agent stops working</td></tr>
+          <tr><td>Keyframes</td><td><code>background-position</code> from <code>0% 0</code> to <code>-200% 0</code></td></tr>
+          <tr><td>Animated property</td><td><code>background-position</code> only, no layout properties</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section aria-labelledby="a11y-h">
+    <h2 id="a11y-h">Accessibility</h2>
+    <ul class="plain">
+      <li><strong>Screen readers:</strong> add a visually hidden “, working” after the shimmering text, inside the same button. It reads as “Scout, working”.</li>
+      <li><strong>Reduced motion</strong> (<code>prefers-reduced-motion: reduce</code>): no animation and no gradient. The text stays ink with a static underline: 2 px, <code>--color-brand-300</code>, offset 4 px. Tick “Preview reduced motion” in the demo to see it.</li>
+      <li><strong>Focus and hover:</strong> unchanged. The focus ring and row hover tint work the same on a shimmering row.</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="impl-h">
+    <h2 id="impl-h">Implementation</h2>
+    <p>One CSS class, <code>.text-working</code>, does all of it. Put it on the text span, not the row, so the gradient matches the text's own width. The span keeps its truncation, so long titles still end in an ellipsis.</p>
+    <div class="code">
+      <div class="code-bar"><span>CSS</span><button class="copy" data-copy="css-src">Copy</button></div>
+      <pre id="css-src">.text-working {
+  background-image: linear-gradient(90deg, var(--color-brand-300) 0%, var(--color-grey-950) 50%, var(--color-brand-300) 100%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: text-working 1.8s linear infinite;
+}
+
+@keyframes text-working {
+  from { background-position: 0% 0; }
+  to   { background-position: -200% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .text-working {
+    animation: none;
+    background: none;
+    color: var(--color-grey-950);
+    text-decoration: underline 2px var(--color-brand-300);
+    text-underline-offset: 4px;
+  }
+}</pre>
+    </div>
+    <div class="code">
+      <div class="code-bar"><span>React (sidebar)</span><button class="copy" data-copy="tsx-src">Copy</button></div>
+      <pre id="tsx-src">// Chat row
+&lt;span className={`min-w-0 truncate ${working ? 'text-working' : ''}`}&gt;{thread.title}&lt;/span&gt;
+{working &amp;&amp; &lt;span className="sr-only"&gt;, working&lt;/span&gt;}
+
+// Group header: only while folded
+const busy = folded &amp;&amp; agent.threads.some((t) =&gt; working.includes(t.id))</pre>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>File</th><th>What is there</th></tr></thead>
+        <tbody>
+          <tr><td><code>src/index.css</code></td><td>The <code>.text-working</code> class and keyframes</td></tr>
+          <tr><td><code>src/components/chat/ChatSidebar.tsx</code></td><td><code>ThreadRow</code> (chat titles) and <code>GroupName</code> (folded agent names)</td></tr>
+          <tr><td><code>src/pages/agent/AgentChat.tsx</code></td><td>The <code>working</code> list passed to the sidebar</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section aria-labelledby="notes-h">
+    <h2 id="notes-h">Notes</h2>
+    <ul class="plain">
+      <li><strong>Prototype timer is not part of the spec.</strong> The prototype has no backend, so sending a message marks that chat as working for 6 s, and Siera's chat starts as working. Wire the real agent state instead.</li>
+      <li><strong>Contrast is a known trade-off.</strong> Brand yellow on white is about 1.1:1, so letters under the yellow part of the band briefly fade. This is intended; the screen-reader label and the moving black band carry the state.</li>
+      <li><strong>Scope.</strong> Sidebar only. The chat header, message list and composer don't use the shimmer.</li>
+    </ul>
+  </section>
+
+  <footer>Companion file: <code>working-shimmer.json</code> holds the same values in a machine-readable form.</footer>
+</main>
+
+<script>
+  (function () {
+    var sidebar = document.getElementById('sidebar');
+    var owner = { outreach: 'scout', general: 'scout', partners: 'siera', overdue: 'invoice' };
+    var working = { outreach: true, partners: true, overdue: false };
+
+    function setShimmer(el, on) {
+      el.classList.toggle('text-working', on);
+      var sr = el.parentNode.querySelector(':scope > .sr-only');
+      if (on && !sr) {
+        sr = document.createElement('span');
+        sr.className = 'sr-only';
+        sr.textContent = ', working';
+        el.after(sr);
+      } else if (!on && sr) {
+        sr.remove();
+      }
+    }
+
+    function render() {
+      sidebar.querySelectorAll('.group').forEach(function (group) {
+        var agent = group.dataset.agent;
+        var head = group.querySelector('.group-head');
+        var open = head.getAttribute('aria-expanded') === 'true';
+        var busy = false;
+        group.querySelectorAll('.chat').forEach(function (chat) {
+          var id = chat.dataset.chat;
+          var on = !!working[id];
+          if (on) busy = true;
+          setShimmer(chat.querySelector('.label'), on && open);
+        });
+        setShimmer(head.querySelector('[data-name]'), busy && !open);
+        group.querySelector('.chats').hidden = !open;
+      });
+    }
+
+    sidebar.addEventListener('click', function (e) {
+      var head = e.target.closest('.group-head');
+      if (head) {
+        head.setAttribute('aria-expanded', head.getAttribute('aria-expanded') === 'true' ? 'false' : 'true');
+        render();
+        return;
+      }
+      var chat = e.target.closest('.chat');
+      if (chat) {
+        sidebar.querySelectorAll('.chat').forEach(function (c) { c.removeAttribute('aria-current'); });
+        chat.setAttribute('aria-current', 'page');
+        sidebar.querySelectorAll('.group-head').forEach(function (h) {
+          h.classList.toggle('holds-active', h.closest('.group').dataset.agent === owner[chat.dataset.chat]);
+        });
+      }
+    });
+
+    ['outreach', 'partners', 'overdue'].forEach(function (id) {
+      document.getElementById('w-' + id).addEventListener('change', function (e) {
+        working[id] = e.target.checked;
+        render();
+      });
+    });
+    document.getElementById('reduced').addEventListener('change', function (e) {
+      sidebar.classList.toggle('preview-reduced', e.target.checked);
+    });
+
+    document.querySelectorAll('.copy').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var src = document.getElementById(btn.dataset.copy);
+        var done = function () { btn.textContent = 'Copied'; setTimeout(function () { btn.textContent = 'Copy'; }, 1600); };
+        var fallback = function () {
+          var range = document.createRange();
+          range.selectNodeContents(src);
+          var sel = window.getSelection();
+          sel.removeAllRanges();
+          sel.addRange(range);
+          btn.textContent = 'Selected, press ⌘C';
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(src.textContent).then(done, fallback);
+        } else {
+          fallback();
+        }
+      });
+    });
+
+    render();
+  })();
+</script>
+</body>
+</html>

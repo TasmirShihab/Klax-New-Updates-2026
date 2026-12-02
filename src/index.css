@@ -1,0 +1,1070 @@
+@import 'tailwindcss';
+@import './styles/tokens.css';
+
+/* Version 1 is its own app; its classes stay out of this one. */
+@source not '../versions';
+
+/* Poppins is loaded from index.html, not with @import: Tailwind's import
+   expands inline, which pushed a CSS @import past other statements and made it
+   invalid. A <link> in the document head is also one less request chain. */
+
+/* HEY JUNE — the client's display face, used for titles only.
+   Supplied by the client as a TTF; no woff2 toolchain is available on this
+   machine, so it ships as-is at 41KB. Convert with `woff2_compress` when a
+   build step exists and swap the url. `local()` comes first so a machine with
+   the font installed uses it without a download. */
+@font-face {
+  font-family: 'HEY JUNE';
+  src:
+    local('HEY JUNE'),
+    local('HEYJUNE'),
+    url('./assets/fonts/HeyJune.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-canvas);
+  color: var(--color-grey-900);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---------------------------------------------------------------------------
+ * Type registers.
+ *
+ * `.display` is the one line that speaks to the user, in the client's display
+ * face at the reference frame's 36px/1.1.
+ *
+ * `.figures` asks for tabular numerals. Poppins does not ship a `tnum` set, so
+ * this is a no-op on the fallback face and the schedule column earns its
+ * alignment from a fixed width and right alignment instead — do not rely on
+ * the feature alone to keep a column straight.
+ * ------------------------------------------------------------------------- */
+
+.display {
+  font-family: var(--font-display);
+  font-size: var(--text-display);
+  line-height: var(--leading-display);
+  letter-spacing: var(--tracking-display);
+  font-weight: 400;
+}
+
+.figures {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+/* ---------------------------------------------------------------------------
+ * Agent rail — chrome, so its width change is the only thing that moves.
+ * ------------------------------------------------------------------------- */
+
+.app-shell {
+  transition: grid-template-columns 280ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* The filter row scrolls; its scrollbar is chrome nobody asked to see. */
+.agent-rail__filters {
+  scrollbar-width: none;
+}
+
+.agent-rail__filters::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-shell {
+    transition: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Skip link — the first tab stop, hidden until it is focused.
+ *
+ * Written out rather than composed from `sr-only` / `not-sr-only` utilities:
+ * the reveal must not depend on a utility name resolving, and it uses `:focus`
+ * rather than `:focus-visible` so it appears however focus arrived.
+ * ------------------------------------------------------------------------- */
+
+.skip-link {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skip-link:focus {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  width: auto;
+  height: auto;
+  min-height: 28px;
+  margin: 0;
+  padding: 8px 16px;
+  overflow: visible;
+  clip-path: none;
+  border: 1px solid var(--color-grey-950);
+  border-radius: var(--radius-pill);
+  background: var(--color-brand-300);
+  color: var(--color-grey-950);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: var(--leading-relaxed);
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------------------
+ * Buddy — the one authored moment of the app.
+ *
+ * Buddy is a character, so it never sits still: it blinks, it breathes, and it
+ * crosses the screen between the things it wants to say. Every animation eases
+ * out exponentially from an already-visible default, so nothing depends on
+ * motion to be readable, and all of it stops under prefers-reduced-motion.
+ * ------------------------------------------------------------------------- */
+
+.buddy-face__svg {
+  animation: buddy-breathe 5.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  transform-origin: 50% 60%;
+}
+
+.buddy-face__eye {
+  fill: var(--color-black);
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 320ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Buddy does not blink. The eyes track the pointer instead — see BuddyFace,
+   which drives the group's transform — so mood is a held shape rather than a
+   loop: wider while speaking, narrowed while thinking. The gaze moves the
+   `__eyes` group and mood scales the individual `__eye`, so the two transforms
+   never write to the same element. */
+.buddy-face--speaking .buddy-face__eye {
+  transform: scaleY(1.08);
+}
+
+.buddy-face--thinking .buddy-face__eye {
+  transform: scaleY(0.6);
+}
+
+/* Buddy crossing the screen. Long, slow, decelerating — a walk, not a snap.
+   Position is a composited transform: animating left/top would force layout
+   on every frame of the walk. */
+.buddy-float {
+  transition: transform 1500ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Hand-placed Buddy settles quickly; under the pointer it tracks 1:1. */
+.buddy-float--pinned {
+  transition: transform 260ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* First placement, and anything under the pointer, lands without travelling. */
+.buddy-float--instant,
+.buddy-float--dragging {
+  transition: none;
+}
+
+.buddy-float--dragging .buddy-face__svg {
+  animation: none;
+  transform: scale(1.06);
+}
+
+.buddy-bubble {
+  animation: buddy-bubble-in 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.buddy-bubble__text {
+  animation: buddy-text-in 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes buddy-breathe {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-3px) scale(1.015);
+  }
+}
+
+@keyframes buddy-bubble-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+    filter: blur(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes buddy-text-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Buddy and the composer.
+ *
+ * Clicking into the box: Buddy dives in and vanishes, the box lights up once,
+ * then Buddy resurfaces behind the top-right corner and watches you type.
+ * ------------------------------------------------------------------------- */
+
+/* The dive: Buddy shrinks into the box it is entering. The body owns scale and
+   opacity so it never competes with the wrapper's translation. */
+.buddy-body {
+  transition:
+    transform 560ms cubic-bezier(0.65, 0, 0.35, 1),
+    opacity 380ms ease-out;
+}
+
+.buddy-body--diving {
+  transform: scale(0.24);
+  opacity: 0;
+  transition:
+    transform 560ms cubic-bezier(0.65, 0, 0.35, 1),
+    opacity 380ms ease-out 200ms;
+}
+
+.buddy-body--inside {
+  opacity: 0;
+  transition: opacity 120ms linear;
+}
+
+/* Buddy has arrived: the chip takes over the same object the dive delivered,
+   so it settles rather than appearing. Shape only — a chip whose animation did
+   not run must still be visible. */
+.agent-chip--arriving {
+  animation: agent-chip-land 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.agent-chip--arriving .buddy-face__svg {
+  animation: buddy-land-settle 620ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* The attachment chip arrives with Buddy, so it grows from the corner Buddy
+   came from rather than fading in place. Shape only. */
+.buddy-chip {
+  animation: buddy-chip-in 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  transform-origin: left center;
+}
+
+@keyframes buddy-chip-in {
+  from {
+    transform: scale(0.86) translateX(-6px);
+  }
+  to {
+    transform: scale(1) translateX(0);
+  }
+}
+
+/* The recipient menu opens from the control, not over it. */
+.agent-menu {
+  animation: agent-menu-in 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  transform-origin: bottom left;
+}
+
+@keyframes agent-chip-land {
+  from {
+    transform: scale(0.82);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+@keyframes buddy-land-settle {
+  0% {
+    transform: scale(1.5);
+  }
+  55% {
+    transform: scale(0.94);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes agent-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* One pulse of Buddy's own colour through the box wall. */
+.composer--awake {
+  animation: composer-awake 900ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Brand-coloured glow only — the composer carries no drop shadow, and the
+   pulse must not reintroduce one. */
+@keyframes composer-awake {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-brand-300) 90%, transparent);
+  }
+  35% {
+    box-shadow: 0 0 28px 10px color-mix(in srgb, var(--color-brand-300) 75%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-brand-300) 0%, transparent);
+  }
+}
+
+/* Landing animates shape only. Opacity is never animated anywhere in Buddy's
+   motion: an animation that does not run — reduced motion, a throttled
+   background tab, an unsupported engine — must never be what leaves Buddy
+   invisible. */
+@media (prefers-reduced-motion: reduce) {
+  /* One rule per element, not per phase: the wrapper owns every position
+     change, so killing its transition covers roaming, pinned, dragged and
+     perched alike — the omission that used to let a pinned Buddy animate. */
+  .buddy-float,
+  .buddy-body,
+  .buddy-body--diving,
+  .agent-chip--arriving,
+  .agent-chip--arriving .buddy-face__svg,
+  .buddy-chip,
+  .agent-menu,
+  .composer--awake,
+  .buddy-face__svg,
+  .buddy-face__eye,
+  .buddy-bubble,
+  .buddy-bubble__text {
+    animation: none;
+    transition: none;
+  }
+
+  .buddy-body--diving {
+    opacity: 0;
+  }
+
+}
+
+
+/* ---------------------------------------------------------------------------
+ * Buddy's presence — the onboarding stage.
+ *
+ * Values follow the supplied reference exactly: a 335px stage, a diffused glow
+ * behind the whole character, a balloon that points down at it, and a caret
+ * that blinks on a step timing function rather than easing.
+ * ------------------------------------------------------------------------- */
+
+.buddy-room {
+  position: relative;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  /* Anchored below the header rather than centred in the viewport. Centring
+     put the gap under the header at the mercy of how tall the conversation
+     happened to be — 76px on a 900px screen — where this makes it a stated
+     stated 20px under the header at any height. A conversation reads top-down
+     anyway, so the slack belongs at the bottom. */
+  justify-content: flex-start;
+  padding: 100px 22px 44px;
+  background: var(--color-buddy-ground);
+  color: var(--color-buddy-ink);
+}
+
+/* Paper grain. Fixed, so it belongs to the room and not to what scrolls. */
+.buddy-room::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.19;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.84' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23000' opacity='.24' filter='url(%23n)' d='M0 0h180v180H0z'/%3E%3C/svg%3E");
+}
+
+.buddy-room__header {
+  position: absolute;
+  top: 0;
+  z-index: 2;
+  width: 100%;
+  padding: 24px 38px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.buddy-room__column {
+  width: min(100%, 590px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* --- The balloon --------------------------------------------------------- */
+
+.buddy-balloon {
+  box-shadow: 0 6px 22px #252c0603;
+  transition: background 0.4s;
+}
+
+.buddy-balloon--full {
+  width: min(100%, 470px);
+  min-height: 111px;
+  padding: 24px 28px;
+}
+
+.buddy-balloon--compact {
+  /* A fixed width, not a shrink-to-fit one: a balloon that grows with each
+     character reflows on every frame of the typing. */
+  width: 340px;
+  max-width: 38vw;
+  padding: 16px 18px;
+}
+
+.buddy-balloon--compact .buddy-balloon__line {
+  font-size: 15px;
+  letter-spacing: -0.2px;
+}
+
+/* One rotated square, two of its borders showing. Which two decides which way
+   the corner points, so the tail aims at Buddy wherever Buddy is standing. */
+.buddy-balloon::after {
+  content: '';
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  background: inherit;
+  transform: rotate(45deg);
+}
+
+.buddy-balloon--tail-down::after {
+  bottom: -11px;
+  left: calc(50% - 11px);
+  border-right: 1px solid var(--color-balloon-edge);
+  border-bottom: 1px solid var(--color-balloon-edge);
+  border-radius: 0 0 5px 0;
+}
+
+/* Buddy is to the left, so the tail leans out of the balloon's left edge. */
+.buddy-balloon--tail-left::after {
+  left: -11px;
+  top: calc(50% - 10px);
+  border-left: 1px solid var(--color-balloon-edge);
+  border-bottom: 1px solid var(--color-balloon-edge);
+  border-radius: 0 0 0 5px;
+}
+
+.buddy-balloon--tail-right::after {
+  right: -11px;
+  top: calc(50% - 10px);
+  border-right: 1px solid var(--color-balloon-edge);
+  border-top: 1px solid var(--color-balloon-edge);
+  border-radius: 0 5px 0 0;
+}
+
+.buddy-balloon__eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 10px;
+  font-size: 11px;
+  letter-spacing: 1.8px;
+  text-transform: uppercase;
+  color: #75786a;
+}
+
+.buddy-balloon__line {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.45;
+  letter-spacing: -0.4px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* Onboarding's first question (Figma 8988:195261): a smaller balloon on the
+   chat's 16px body size, sized to its line rather than the 470px stage. */
+.setup-hero .buddy-balloon {
+  width: auto;
+  max-width: min(100%, 470px);
+  min-height: 0;
+  padding: 16px 20px;
+}
+
+.setup-hero .buddy-balloon__eyebrow {
+  margin-bottom: 8px;
+}
+
+.setup-hero .buddy-balloon__line {
+  font-size: var(--text-base);
+  line-height: var(--leading-relaxed);
+  letter-spacing: 0;
+}
+
+.buddy-meter {
+  display: flex;
+  align-items: center;
+  height: 11px;
+  gap: 2px;
+}
+
+.buddy-meter i {
+  width: 2px;
+  /* Full height, scaled down at rest. The reference animates `height`, which
+     lays out three elements every frame; scaling looks identical and stays off
+     the layout path. This is the one deliberate deviation from it. */
+  height: 11px;
+  border-radius: 2px;
+  background: var(--color-buddy-meter);
+  transform: scaleY(0.27);
+  transition: transform 0.2s;
+}
+
+.is-speaking .buddy-meter i {
+  animation: buddy-meter 0.6s infinite alternate;
+}
+
+.is-speaking .buddy-meter i:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.is-speaking .buddy-meter i:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+.buddy-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 3px;
+  vertical-align: -2px;
+  background: var(--color-buddy-voice);
+  animation: buddy-caret 0.8s steps(1) infinite;
+}
+
+@keyframes buddy-meter {
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes buddy-caret {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* --- The stage ----------------------------------------------------------- */
+
+.buddy-stage {
+  position: relative;
+  aspect-ratio: 1;
+  isolation: isolate;
+}
+
+.buddy-stage--full {
+  width: min(335px, 86vw, 36vh);
+  /* The square wastes ~40px below the face, so the field would sit under the
+     glow at a zero margin. This is measured from the glow's edge, not the
+     box's. */
+  margin: 8px 0 14px;
+}
+
+.buddy-stage--compact {
+  width: 96px;
+  /* No negative margins: the float measures its own box to place itself, and
+     a stage that bled past that box put the glow closer to the text below
+     than the gap said it was. */
+  margin: 0;
+}
+
+/* One diffused glow behind the whole character, not a ring around the face. */
+.buddy-stage::before {
+  content: '';
+  position: absolute;
+  inset: 5%;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: -2;
+  background: radial-gradient(
+    ellipse at center,
+    rgb(231 246 90 / 0.32) 0%,
+    rgb(224 241 103 / 0.17) 38%,
+    rgb(223 239 116 / 0.06) 60%,
+    transparent 74%
+  );
+  filter: blur(19px);
+  transform: scale(1.22);
+}
+
+/* Buddy holds the position; the balloon hangs off him. */
+.buddy-body {
+  position: relative;
+}
+
+.buddy-body__balloon {
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 12px); /* BALLOON_GAP */
+  transform: translateY(-50%);
+}
+
+.buddy-stage__float,
+.buddy-stage__character {
+  position: absolute;
+  inset: 0;
+}
+
+.buddy-stage__character {
+  transform-origin: 50% 60%;
+  will-change: transform;
+}
+
+.buddy-stage__face {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.buddy-stage__face ellipse {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.buddy-stage__waves {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: -1;
+}
+
+.buddy-stage__ground {
+  position: absolute;
+  left: 31%;
+  right: 31%;
+  bottom: 15px;
+  height: 9px;
+  border-radius: 50%;
+  background: #777c3a12;
+  filter: blur(7px);
+}
+
+/* --- Buddy's composer ---------------------------------------------------- */
+
+.buddy-composer {
+  width: 100%;
+  display: flex;
+  gap: 10px;
+  padding: 8px 8px 8px 21px;
+  border: 1px solid var(--color-buddy-field);
+  border-radius: 21px;
+  background: #ffffffb5;
+  box-shadow: 0 5px 25px #282e0904;
+}
+
+.buddy-composer:focus-within {
+  border-color: var(--color-buddy-field-live);
+  box-shadow: 0 0 0 3px #dbe3a523;
+}
+
+/* The field is a row of tokens with the caret at the end of them, so it grows
+   downward as tools are picked rather than scrolling them out of sight. */
+.buddy-composer__field {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 0;
+}
+
+.buddy-token {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 3px 0 9px;
+  border: 1px solid var(--color-buddy-send);
+  border-radius: var(--radius-pill);
+  background: var(--color-brand-300);
+  color: var(--color-buddy-ink);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.buddy-token__remove {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-buddy-send);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.buddy-token__remove:hover {
+  background: #ffffff8c;
+}
+
+.buddy-composer input {
+  flex: 1 1 120px;
+  min-width: 90px;
+  border: 0;
+  outline: none;
+  background: none;
+  font: inherit;
+  font-size: 16px;
+  color: var(--color-buddy-ink);
+}
+
+.buddy-composer input::placeholder {
+  color: #979b8e;
+}
+
+.buddy-send {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 14px;
+  background: var(--color-buddy-send);
+  color: var(--color-buddy-send-ink);
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.buddy-send:hover:not(:disabled) {
+  background: var(--color-buddy-send-hover);
+}
+
+.buddy-send:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.buddy-start {
+  /* Sized by its label, not by the column: the button is one action, and a
+     full-bleed bar implies a form being submitted. */
+  align-self: center;
+  margin-top: 12px;
+  padding: 11px 28px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  /* Ink, not the olive the rest of Buddy's room uses: this is the one action
+     that leaves the room, and black is the palette's committing colour. */
+  background: var(--color-black);
+  color: var(--color-white);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.buddy-start:hover {
+  background: var(--color-grey-900);
+}
+
+.buddy-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  /* The answers now sit above the field, so the space belongs beneath them. */
+  margin-bottom: 12px;
+}
+
+/* A tool chip carries a mark as well as a name: the icon is what makes a list
+   of nine products scannable rather than nine lines of text. */
+.buddy-suggestions__tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+/* A chosen answer stays in the list rather than leaving it: the agent
+   questions are multi-select, so the list has to read as a set of switches
+   that remember, not as a queue that empties. */
+.buddy-suggestions button.is-on {
+  border-color: var(--color-grey-950);
+  background: var(--color-brand-50);
+  color: var(--color-grey-950);
+  font-weight: 500;
+}
+
+
+.buddy-suggestions button {
+  padding: 9px 13px;
+  border: 1px solid #e0e3d8;
+  border-radius: 30px;
+  background: transparent;
+  color: #737967;
+  font-size: 12px;
+  cursor: pointer;
+  transition:
+    border-color 0.2s,
+    background 0.2s;
+}
+
+.buddy-suggestions button:hover {
+  border-color: #aeb887;
+  background: #f1f4e7;
+}
+
+.buddy-suggestions button[aria-pressed='true'] {
+  border-color: var(--color-buddy-send);
+  background: var(--color-brand-300);
+  color: var(--color-buddy-ink);
+}
+
+@media (max-height: 820px) {
+  .buddy-room {
+    padding-top: 84px;
+    padding-bottom: 28px;
+  }
+
+  .buddy-room__header {
+    padding: 18px 38px;
+  }
+
+  /* The balloon is free to be as short as its line; the reserved 111px only
+     exists to stop a one-word reply looking like a mistake. */
+  .buddy-balloon {
+    min-height: 0;
+    padding: 18px 24px;
+  }
+
+  .buddy-stage {
+    margin-top: 0;
+  }
+}
+
+@media (max-width: 540px) {
+  .buddy-room {
+    padding-top: 100px;
+    justify-content: flex-start;
+  }
+
+  .buddy-room__header {
+    padding: 23px;
+  }
+
+  .buddy-balloon {
+    padding: 21px 24px;
+  }
+
+  .buddy-balloon__line {
+    font-size: 19px;
+  }
+
+  .buddy-stage {
+    width: 280px;
+    max-width: 86vw;
+  }
+}
+
+/* Buddy holds still, and the waves — which only exist as motion — go away. */
+@media (prefers-reduced-motion: reduce) {
+  .buddy-caret,
+  .is-speaking .buddy-meter i,
+  .buddy-balloon {
+    animation: none;
+    transition: none;
+  }
+
+  .buddy-stage__waves {
+    display: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Agent chat — menus and popovers grow from where they were opened. Resting
+ * state is fully visible; the animation only ever adds the entrance.
+ * ------------------------------------------------------------------------- */
+
+.menu-pop {
+  opacity: 1;
+  animation: menu-pop 180ms var(--ease-out-expo);
+}
+
+@keyframes menu-pop {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu-pop {
+    animation: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Working shimmer — the title of a chat whose agent is working right now (and
+ * its agent's name, while the group is folded). A yellow–ink–yellow band
+ * sweeps through the letters. Yellow here follows the rule that brand yellow
+ * marks the agent running right now. Reduced motion: the text stays ink and a
+ * static yellow underline carries the state instead.
+ * ------------------------------------------------------------------------- */
+
+.text-working {
+  background-image: linear-gradient(90deg, var(--color-brand-300) 0%, var(--color-grey-950) 50%, var(--color-brand-300) 100%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: text-working 1.8s linear infinite;
+}
+
+@keyframes text-working {
+  from {
+    background-position: 0% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .text-working {
+    animation: none;
+    background: none;
+    color: var(--color-grey-950);
+    text-decoration: underline 2px var(--color-brand-300);
+    text-underline-offset: 4px;
+  }
+}
+
+/* The line under an agent's name changes step while it works: each new one
+   rises into place. */
+.step-in {
+  animation: step-in 320ms var(--ease-out-expo);
+}
+
+@keyframes step-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .step-in {
+    animation: none;
+  }
+}
+
+/* An agent has finished: the mark pops in and settles. */
+.done-mark {
+  animation: done-mark 420ms var(--ease-out-expo);
+}
+
+@keyframes done-mark {
+  from {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  60% {
+    transform: scale(1.18);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .done-mark {
+    animation: none;
+  }
+}
+
+/* Work stack — the card that comes to the front follows the one that left,
+ * down from above or up from below (--from). */
+.work-in {
+  animation: work-in 240ms var(--ease-out-expo);
+}
+
+@keyframes work-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--from, -18px)) scale(0.96);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .work-in {
+    animation: none;
+  }
+}
+
+/* Voice bar — the level bars while the chat box listens. */
+.voice-bar {
+  animation: voice-bar 900ms ease-in-out infinite alternate;
+}
+
+@keyframes voice-bar {
+  from {
+    transform: scaleY(0.12);
+  }
+  to {
+    transform: scaleY(0.9);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .voice-bar {
+    animation: none;
+    transform: scaleY(0.4);
+  }
+}
+
+/* Composer action — voice, send and stop take each other's place. */
+.composer-action {
+  animation: composer-action 160ms var(--ease-out-expo);
+}
+
+@keyframes composer-action {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .composer-action {
+    animation: none;
+  }
+}

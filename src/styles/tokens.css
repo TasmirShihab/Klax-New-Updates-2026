@@ -1,0 +1,162 @@
+/* ---------------------------------------------------------------------------
+ * Klax design tokens
+ *
+ * The palette is pinned by the client and traces back to the Figma variables
+ * in file 2TLmMnq52b7yZQOM2s6mgp. Everything else follows the direction
+ * recorded in .impeccable/surfaces/src-pages-home.md: a calm, roomy surface
+ * where the prompt is the centre of gravity and nothing crowds it.
+ *
+ * Components reference tokens. Never a raw hex, radius, or shadow.
+ * ------------------------------------------------------------------------- */
+
+@theme {
+  /* --- Pinned palette ---------------------------------------------------- */
+  --color-brand-300: #f9ff2e;
+  --color-brand-50: #fcfee8;
+
+  --color-black: #000000;
+  --color-white: #ffffff;
+
+  --color-grey-50: #f6f6f6;
+  --color-grey-100: #e7e7e7;
+  --color-grey-200: #d1d1d1;
+  --color-grey-400: #888888;
+  --color-grey-500: #6d6d6d;
+  --color-grey-600: #5d5d5d;
+  --color-grey-800: #454545;
+  --color-grey-900: #3d3d3d;
+  --color-grey-950: #000000;
+
+  /* --- Surfaces ---------------------------------------------------------- */
+  --color-canvas: #fdfdfc;
+  --color-surface: #ffffff;
+  --color-surface-sunk: #f6f6f6;
+  /* The chosen row of a list: lighter than grey-100, still darker than hover. */
+  --color-surface-selected: color-mix(in srgb, var(--color-grey-100) 55%, var(--color-white));
+
+  --color-rule: #e7e7e7;
+  --color-rule-strong: #d1d1d1;
+
+  /* Inline links inside running text, such as a provider's terms in a connect
+     request (Figma 9975:62887). Measures 5.2:1 on white. Only ever on text that
+     is also underlined, so the link never rests on colour alone. */
+  --color-link: #165dff;
+
+  /* Inline links inside running text, such as a provider's terms in a connect
+     request (Figma 9975:62887). Measures 5.2:1 on white. Only ever on text that
+     is also underlined, so the link never rests on colour alone. */
+  --color-link: #165dff;
+
+  /* --- Status ------------------------------------------------------------ */
+  /* From the Figma file's own styles: Error, Warning and Success at 700 for ink
+     and 50 for the tint. Each ink clears 4.5:1 on white and on its own tint. */
+  --color-alert: #b42318;
+  --color-alert-tint: #fef3f2;
+  --color-caution: #b54708;
+  --color-caution-tint: #fffaeb;
+  --color-success: #067647;
+  --color-success-tint: #ecfdf3;
+
+  /* --- Chart ------------------------------------------------------------- */
+  /* Admin Usage only, in this fixed order. Checked for colour-blind separation;
+     amber is under 3:1 on white, so it is always shown with a visible label.
+     Not in the pinned palette — pending the client's sign-off. */
+  --color-chart-1: #0e8f86;
+  --color-chart-2: #e08a00;
+  --color-chart-3: #b93a1e;
+  --color-chart-4: #6d5bd0;
+
+  /* --- Agent avatars ----------------------------------------------------- */
+  /* Illustration colours for the avatar family in lib/agentAvatars.ts; never
+     used for interface. White eyes clear 3:1 on every one. Pending client
+     sign-off. */
+  --color-avatar-indigo: #2f5be0;
+  --color-avatar-violet: #7357f0;
+  --color-avatar-plum: #8e3fb5;
+  --color-avatar-sky: #0b83d9;
+  --color-avatar-teal: #0e8f86;
+  --color-avatar-green: #16814b;
+  --color-avatar-amber: #c96f00;
+  --color-avatar-coral: #dc4a38;
+  --color-avatar-pink: #cf2f86;
+  --color-avatar-ink: #3d3d3d;
+
+  /* --- Type ------------------------------------------------------------- */
+  /* The client's own type system, from the published Figma text styles:
+       Text sm/Regular  Poppins 400, 14px, 1.2, tracking 0
+       Text sm/Medium   Poppins 500, 14px, 1.6, tracking 0
+     plus the reference frame's 16/1.6 body and 36/1.1 display. */
+  --font-sans: 'Poppins', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: 'HEY JUNE', 'Poppins', ui-sans-serif, system-ui, sans-serif;
+
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-base: 16px;
+  --text-lg: 18px;
+  --text-title: 24px;
+  --text-stat: 28px;
+  --text-display: 36px;
+  /* Two larger steps, published on the login screen (Figma 3495:79319): the
+     display face at 40px for the welcome line, and Display lg/Semibold at 48px
+     for the marketing headline over the photo. */
+  --text-display-lg: 40px;
+  --text-hero: 48px;
+  /* The home page's greeting: 28px on a phone, 36px from 1024px up. */
+  --text-greeting: clamp(28px, 17.6px + 1.8vw, 36px);
+
+  /* 1.2 is the Regular register, 1.6 the Medium one — both are Figma styles,
+     not choices, so they keep their published values. */
+  --leading-tight: 1.2;
+  --leading-snug: 1.4;
+  --leading-relaxed: 1.6;
+  --leading-display: 1.1;
+
+  /* Figma publishes letterSpacing 0 on both text styles. */
+  --tracking-display: 0em;
+
+  /* --- Shape ------------------------------------------------------------- */
+  /* Generous and soft. Controls are pills; containers are rounded rectangles
+     large enough to read as one calm shape rather than a stack of edges. */
+  --radius-xs: 8px;
+  --radius-control: 10px;
+  --radius-card: 14px;
+  /* Text fields on the login screen are 12px in Figma — between `control` and
+     `card`, and its own step because a field is neither. */
+  --radius-field: 12px;
+  --radius-composer: 18px;
+  /* The chat box, on home and in a chat. */
+  --radius-chat: 20px;
+  --radius-pill: 999px;
+
+  /* --- Elevation --------------------------------------------------------- */
+  /* One soft shadow, offset and blurred, for the things that genuinely sit
+     above the surface. */
+  --shadow-lifted: 0 8px 28px -10px rgb(61 61 61 / 0.16);
+  --shadow-resting: 0 1px 2px 0 rgb(61 61 61 / 0.04);
+  /* The chat box: its hairline and a soft lift, stronger while you write. */
+  --shadow-chat: 0 4px 20px 0 rgb(61 61 61 / 0.04), 0 0 0 0.5px rgb(61 61 61 / 0.16);
+  --shadow-chat-focus: 0 4px 20px 0 rgb(61 61 61 / 0.08), 0 0 0 0.5px rgb(61 61 61 / 0.3);
+
+  /* --- Buddy's own surface ---------------------------------------------- */
+  /* Onboarding is Buddy's room, not the app's. It carries the reference's own
+     paper-and-olive palette: warm off-white ground, ink that is not quite
+     black, and olive for the voice. Buddy's yellow is unchanged — the face
+     still uses --color-brand-300 — so the brand arrives through the character
+     rather than through the furniture. */
+  --color-buddy-ground: #fafbf7;
+  --color-buddy-ink: #262721;
+  --color-buddy-quiet: #7a7d6e;
+  --color-buddy-faint: #898e7e;
+  --color-balloon: #edede8;
+  --color-balloon-edge: #e3e4dc;
+  --color-buddy-voice: #7b851c;
+  --color-buddy-meter: #838b32;
+  --color-buddy-field: #d9ddd0;
+  --color-buddy-field-live: #adb66b;
+  --color-buddy-send: #2c3022;
+  --color-buddy-send-hover: #4b522e;
+  --color-buddy-send-ink: #f5f8e8;
+
+  /* --- Motion ------------------------------------------------------------ */
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
