@@ -26,6 +26,13 @@ const PERSIST_PROFILE = false
  */
 const SKIP_ONBOARDING = true
 
+/**
+ * Login is hidden for now: the plain link (no #screen) opens straight on the
+ * home page, with onboarding left unfinished to start from Buddy's chat or
+ * Notifications. Flip this to `true` to bring the login screen back.
+ */
+const SHOW_LOGIN = false
+
 export default function App() {
   const [profile, setProfile] = useState<Profile | null>(() =>
     PERSIST_PROFILE ? loadProfile() : null,
@@ -74,7 +81,7 @@ export default function App() {
 
   /* Design preview for the Usage screen: open the app at `#usage`. There is
      no router or admin role yet; this goes when there is. */
-  if (window.location.hash === '#agent-chat')
+  if (window.location.hash === '#agent-chat' || (!SHOW_LOGIN && !window.location.hash))
     return (
       <I18nProvider>
         <AgentChat startOnboarding={freshLogin} />
