@@ -228,6 +228,27 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
     }
   }
 
+  /** Agents kept at the top of the sidebar's list, newest pin first. */
+  const [pinnedAgents, setPinnedAgents] = useState<string[]>([])
+  const pinAgent = (id: string, pin: boolean) => setPinnedAgents((p) => (pin ? [id, ...p.filter((x) => x !== id)] : p.filter((x) => x !== id)))
+
+  /** Deletes an agent and its chats (confirmed in the sidebar). If one of them was open, home opens instead. */
+  const deleteAgent = (id: string) => {
+    const gone = agents.find((a) => a.id === id)
+    if (!gone) return
+    const ids = gone.threads.map((t) => t.id)
+    setAgents((list) => list.filter((a) => a.id !== id))
+    setPinnedAgents((p) => p.filter((x) => x !== id))
+    setWorking((w) => w.filter((x) => !ids.includes(x)))
+    setDone((d) => d.filter((x) => !ids.includes(x)))
+    if (homeAgent === id) setHomeAgent(undefined)
+    if (ids.includes(activeId) || page?.agentId === id) {
+      const next = all.flatMap((a) => a.threads).find((t) => !ids.includes(t.id) && t.id !== SETUP_THREAD) ?? buddy.threads[0]
+      if (next) setActiveId(next.id)
+      goHome()
+    }
+  }
+
   const newChat = (agentId: string = owner.id, project?: string, incognito?: boolean) => {
     const fresh: Thread = { id: `chat-${Date.now()}`, title: 'New chat', project, age: 0, at: 'Now', incognito }
     editThreads((ts) => [fresh, ...ts], agentId)
@@ -488,7 +509,7 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
   }
 
   const sidebar = (onClose?: () => void) => (
-    <ChatSidebar onCollapse={onClose ? undefined : () => setCollapsed(true)} buddy={listed(buddy)} agents={agents.map(listed)} activeId={home || browsing ? '' : activeId} working={working} done={done} onSelect={select} onRename={rename} onDelete={remove} onNewChat={(agent, project) => newChat(agent.id, project)} onHome={goHome} onProjects={openProjects} browsing={browsing} workHidden={workHidden} here={onClose ? !wide && drawer : wide && !collapsed} workReady={workReady} onWorkHidden={setWorkHidden} pins={pins} onPins={changePins} onCreateAgent={startCreate} onCreateProject={createProject} projects={projects} onMoveThread={moveThread} onRenameProject={renameProject} onRemoveProject={(agent, id) => removeProject(agent.id, id)} page={page ?? undefined} view={view} onView={changeView} onOpenProject={(agent, projectId, forAll) => {
+    <ChatSidebar onCollapse={onClose ? undefined : () => setCollapsed(true)} buddy={listed(buddy)} agents={agents.map(listed)} activeId={home || browsing ? '' : activeId} working={working} done={done} onSelect={select} onRename={rename} onDelete={remove} onNewChat={(agent, project) => newChat(agent.id, project)} onHome={goHome} onProjects={openProjects} browsing={browsing} workHidden={workHidden} here={onClose ? !wide && drawer : wide && !collapsed} workReady={workReady} onWorkHidden={setWorkHidden} pins={pins} onPins={changePins} onCreateAgent={startCreate} pinnedAgents={pinnedAgents} onPinAgent={pinAgent} onDeleteAgent={deleteAgent} onCreateProject={createProject} projects={projects} onMoveThread={moveThread} onRenameProject={renameProject} onRemoveProject={(agent, id) => removeProject(agent.id, id)} page={page ?? undefined} view={view} onView={changeView} onOpenProject={(agent, projectId, forAll) => {
       setPage({ agentId: agent.id, projectId, all: forAll })
       setHome(false)
       setDrawer(false)
@@ -501,7 +522,8 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
     }} onSettings={openSettings} bell={bell} onClose={onClose} />
   )
 
-  const scout = agents.find((a) => a.id === 'scout')!
+  /* Scout's introduction is sample content; it keeps its sender even after Scout is deleted. */
+  const scout = agents.find((a) => a.id === 'scout') ?? CHAT_AGENTS.find((a) => a.id === 'scout')!
   /* On a project page the header's history and new chat act for the agent the page was opened from. */
   const pageMembers = page ? all.filter((a) => a.projects?.includes(page.projectId)) : []
   const pageAgent = page ? (pageMembers.find((a) => a.id === page.agentId) ?? pageMembers[0] ?? all.find((a) => a.id === page.agentId)) : undefined
