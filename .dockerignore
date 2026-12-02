@@ -1,0 +1,9 @@
+node_modules/
+dist/
+versions/
+.git/
+.env
+.env.local
+.env.*.local
+env.*
+.cert/
