@@ -83,9 +83,8 @@ const FIRST_DONE_MS = 15000
 const ENDLESS = ['partners', 'partner-email']
 /** What Create agent puts in the home page's box. */
 const CREATE_PROMPT = 'Create a new agent for me'
-/** How long an agent takes to answer a reaction, and to react to what you wrote. */
+/** How long an agent takes to answer a reaction. */
 const ACK_MS = 1400
-const NOTICE_MS = 900
 /** How long a message or task you jumped to stays lit. */
 const FLASH_MS = 1800
 /** Room left above what you jumped to, under the floating header. */
@@ -114,8 +113,6 @@ const RETHOUGHT: Record<string, { steps: string[]; turn: Pick<Turn, 'text' | 'li
     turn: { text: ['Here’s how I got there:'], list: ['I started from what you asked in this task', 'I used what I could find in the apps I can reach', 'I kept what fit your goal best and left the rest out'], close: 'Tell me which part is off, and I’ll redo it.' },
   },
 }
-/** The agent reacts to what you wrote when it is a thank-you or a go-ahead. */
-const noticed = (text: string) => (/\b(thanks|thank you|great|perfect|awesome|love it)\b/i.test(text) ? '❤️' : /^(yes|ok|okay|sure|go ahead|proceed|sounds good|do it)\b/i.test(text.trim()) ? '👍' : undefined)
 const shorten = (text: string) => (text.length > 48 ? `${text.slice(0, 46).trimEnd()}…` : text)
 
 
@@ -173,7 +170,7 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
   taskOwner.current = new Map(all.flatMap((a) => a.threads.map((t) => [t.id, a.id] as const)))
 
   /* Reply and react, as in a messenger: any message can be quoted in a reply or get an emoji. */
-  const [reactions, setReactions] = useState<Record<string, Reaction>>({ [SCOUT_TURNS.you]: { agent: '👍' } })
+  const [reactions, setReactions] = useState<Record<string, Reaction>>({})
   const [replying, setReplying] = useState<{ id: string; who: string; text: string } | null>(null)
   useEffect(() => setReplying(null), [owner.id])
   /** A project chosen in the box for what you write next; null is none. Unset follows the task the conversation is on. */
@@ -471,11 +468,6 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
     jumpTo('end', true)
     work(task, owner.id, next.turn.text, () => ({ list: next.turn.list, close: next.turn.close }), next.steps)
   }
-  /** The agent's own reaction to something you wrote. */
-  const notice = (turnId: string, text: string) => {
-    const emoji = noticed(text)
-    if (emoji) timers.current.push(window.setTimeout(() => setReactions((r) => ({ ...r, [turnId]: { ...r[turnId], agent: emoji } })), NOTICE_MS))
-  }
   /* Chats an agent has finished in that you haven't seen since: marked in the
      sidebar and the chat lists until you open them. */
   const [done, setDone] = useState<string[]>([])
@@ -561,7 +553,7 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
     let id = live
     if (!id || (picked !== undefined && (picked ?? undefined) !== liveThread?.project)) id = newTask(owner.id, shorten(text), picked ?? undefined)
     setTag(({ [owner.id]: _done, ...rest }) => rest)
-    notice(say(id, { from: 'you', text: [text], replyTo: quote }), text)
+    say(id, { from: 'you', text: [text], replyTo: quote })
     /* The task (and its project) moves to the top of every most-recent-first list. A new one is named after its first message. */
     bump(id, (t) => ({ ...t, title: t.title === 'New chat' ? shorten(text) : t.title, preview: `You: ${text}` }))
     jumpTo('end', true)
@@ -726,7 +718,7 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
     const id = newTask(target.id, shorten(text), project, incognito)
     goTo(id)
     bump(id, (t) => ({ ...t, preview: `You: ${text}` }))
-    notice(say(id, { from: 'you', text: [text] }), text)
+    say(id, { from: 'you', text: [text] })
     if (target.id !== 'buddy') work(id, target.id)
     else if (text === CREATE_PROMPT) {
       setMaking((m) => ({ ...m, [id]: {} }))
