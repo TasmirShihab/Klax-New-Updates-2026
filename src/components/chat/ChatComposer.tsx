@@ -53,6 +53,8 @@ export function ChatComposer({
   busy = false,
   onStop,
   tab,
+  quote,
+  quoteId,
 }: {
   recipient: string
   onSend: (text: string) => void
@@ -85,6 +87,10 @@ export function ChatComposer({
   onStop?: () => void
   /** Shown on the tab behind the box in place of the project, e.g. onboarding's progress. */
   tab?: React.ReactNode
+  /** The message being replied to, shown in the box above what you write. */
+  quote?: React.ReactNode
+  /** Which message `quote` is, so the box takes focus each time a new one is chosen. */
+  quoteId?: string
 }) {
   const [value, setValue] = useState(initial)
   const [voice, setVoice] = useState<'dictate' | 'voice' | null>(null)
@@ -95,6 +101,11 @@ export function ChatComposer({
   const model = picked ?? defaultModel ?? models[0]
   const field = useRef<HTMLTextAreaElement>(null)
   const canSend = value.trim().length > 0
+
+  /* Choosing Reply puts you in the box, ready to write. */
+  useEffect(() => {
+    if (quoteId) field.current?.focus({ preventScroll: true })
+  }, [quoteId])
 
   useEffect(() => {
     onChange?.(value)
@@ -218,6 +229,7 @@ export function ChatComposer({
       </div>
 
       <div className={`relative flex flex-col gap-[12px] rounded-[var(--radius-chat)] bg-surface p-[14px] shadow-[var(--shadow-chat)] transition-shadow duration-200 focus-within:shadow-[var(--shadow-chat-focus)] hover:shadow-[var(--shadow-chat-focus)] ${showProject || tab ? '-mt-[12px]' : ''}`}>
+        {quote}
         <textarea
           ref={field}
           value={value}

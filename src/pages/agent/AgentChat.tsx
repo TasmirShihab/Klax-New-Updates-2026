@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowLeft, ChevronDown, CircleHelp, FolderOpenDot, Clock4, PanelLeft, Plus } from 'lucide-react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { ArrowLeft, ChevronDown, CircleHelp, FolderOpenDot, Clock4, Folder, PanelLeft, Pin, RefreshCw, X } from 'lucide-react'
 import type { SettingsSection } from '../../components/settings/ProfileMenu'
 import { SkipLink } from '../../components/layout/SkipLink'
 import { ChatSidebar, type ProjectPageRef } from '../../components/chat/ChatSidebar'
-import { loadPins, loadView, savePins, saveView, type SidebarView } from '../../lib/sidebarPins'
+import { loadPins, savePins } from '../../lib/sidebarPins'
+import { indexOf } from '../../lib/conversationIndex'
 import { AVATAR_COLORS, AVATAR_SHAPES, avatarSrc } from '../../lib/agentAvatars'
 import { playDone } from '../../lib/doneSound'
 import { AgentHome } from '../../components/home/AgentHome'
@@ -13,11 +14,13 @@ import { firstName } from '../../lib/profile'
 import { member } from '../../lib/plans'
 import type { AgentTemplate } from '../../lib/agentTemplates'
 import { WorkingLine } from '../../components/chat/WorkingLine'
-import { CONVERSATIONS, NOVEMBER_DONE, REPLIES, type Turn } from '../../lib/conversations'
+import { NOVEMBER_DONE, REPLIES, type Turn } from '../../lib/conversations'
 import { AgentPanel } from '../../components/chat/AgentPanel'
 import { ProjectPage } from '../../components/chat/ProjectPage'
 import { ProjectsPage } from '../../components/chat/ProjectsPage'
-import { AgentMessage, MessageActions, RichText, UserMessage, plain } from '../../components/chat/ChatMessage'
+import { AgentMessage, FileChips, MessageTools, Quote, Reactions, ReplyBar, RichText, UserMessage, plain, type Reaction } from '../../components/chat/ChatMessage'
+import { ThreadIndex } from '../../components/chat/ThreadIndex'
+import { SCOUT_TURNS, clock, gist, liveTask, timeline, type Entry } from '../../lib/timeline'
 import { ConnectionCard, type Decision } from '../../components/chat/ConnectionCard'
 import { ChatComposer } from '../../components/chat/ChatComposer'
 import { MenuButton, ring } from '../../components/chat/Menu'
@@ -80,6 +83,39 @@ const FIRST_DONE_MS = 15000
 const ENDLESS = ['partners', 'partner-email']
 /** What Create agent puts in the home page's box. */
 const CREATE_PROMPT = 'Create a new agent for me'
+/** How long an agent takes to answer a reaction, and to react to what you wrote. */
+const ACK_MS = 1400
+const NOTICE_MS = 900
+/** How long a message or task you jumped to stays lit. */
+const FLASH_MS = 1800
+/** Room left above what you jumped to, under the floating header. */
+const JUMP_GAP = 96
+/** What an agent says when you react to one of its messages. 👍 and 👎 set it working instead (below). */
+const ACK: Record<string, string> = {
+  '❤️': 'Glad that helps!',
+  '😂': 'Ha, glad that landed.',
+  '🎉': 'Nice! Want me to do the same next time?',
+  '👀': 'I’ll take a closer look and come back to you.',
+}
+/** 👍 on an agent's message is a go-ahead: it plans and works, then says what it did and asks about the next step. */
+const GO_STEPS = ['Planning the next steps', 'Working on it', 'Checking the result']
+/** What the agent says once it has gone ahead: the question it asked, if it asked one, was a yes. */
+const wentAhead = (lines: string[]) => {
+  const asked = lines.flatMap((line) => line.match(/[^.?!]*\?/g) ?? []).pop()?.trim()
+  return asked ? `You approved “${asked}”, so I went ahead and did it.` : 'Approved, so I went ahead with it.'
+}
+/** 👎 means it missed: the agent asks whether to try again or explain itself. */
+const RETHINK = { text: ['Sorry, that wasn’t what you needed.', 'Should I try again, or explain how I got there?'], choices: ['Try again', 'Explain'] }
+/** What each of those choices sets it doing, and what it says when done. */
+const RETHOUGHT: Record<string, { steps: string[]; turn: Pick<Turn, 'text' | 'list' | 'close'> }> = {
+  'Try again': { steps: ['Rethinking it', 'Trying another way', 'Writing a new version'], turn: { text: ['Here’s another try, done a different way this time.'], close: 'Tell me what to keep or change, and I’ll adjust it.' } },
+  Explain: {
+    steps: ['Going back over my steps', 'Writing it up'],
+    turn: { text: ['Here’s how I got there:'], list: ['I started from what you asked in this task', 'I used what I could find in the apps I can reach', 'I kept what fit your goal best and left the rest out'], close: 'Tell me which part is off, and I’ll redo it.' },
+  },
+}
+/** The agent reacts to what you wrote when it is a thank-you or a go-ahead. */
+const noticed = (text: string) => (/\b(thanks|thank you|great|perfect|awesome|love it)\b/i.test(text) ? '❤️' : /^(yes|ok|okay|sure|go ahead|proceed|sounds good|do it)\b/i.test(text.trim()) ? '👍' : undefined)
 const shorten = (text: string) => (text.length > 48 ? `${text.slice(0, 46).trimEnd()}…` : text)
 
 
@@ -111,17 +147,40 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
   const [unsent] = useState(() => new Map<string, string>())
 
   const all = [buddy, ...agents]
+  /** The agent whose conversation is open. `activeId` is the task in it you went to. */
   const owner = all.find((a) => a.threads.some((t) => t.id === activeId)) ?? agents[0]
   const thread = owner.threads.find((t) => t.id === activeId)
-  const title = thread?.title ?? 'New chat'
-  const mine = sent[activeId] ?? []
-  /** Buddy's onboarding chat: the questions take the place of its sample conversation. */
-  const onboarding = activeId === SETUP_THREAD
-  /** The chat's sample conversation and everything said since. */
-  const turns = [...(onboarding ? [] : (CONVERSATIONS[activeId] ?? [])), ...mine]
-  const busy = working.includes(activeId)
+  /** Each agent has one conversation, built from all its tasks (lib/timeline.ts). Buddy's holds onboarding. */
+  /** Messages taken out with "Delete from here down". */
+  const [cut, setCut] = useState<string[]>([])
+  const entriesOf = (agent: ChatAgent) => timeline(agent, sent, agent.id === 'buddy' && agent.threads.some((t) => t.id === SETUP_THREAD), cut)
+  const entries = entriesOf(owner)
+  const onboarding = owner.id === 'buddy' && owner.threads.some((t) => t.id === SETUP_THREAD)
+  /** The task the conversation is on now: a new message carries on there. */
+  const live = liveTask(entries, owner)
+  const liveThread = owner.threads.find((t) => t.id === live)
+  /** Messages said since the page opened: the conversation follows each new one. */
+  const liveCount = owner.threads.reduce((n, t) => n + (sent[t.id]?.length ?? 0), 0)
+  const lastEntry = entries[entries.length - 1]
+  const lastFromYou = lastEntry?.kind === 'turn' && lastEntry.turn.from === 'you'
+  const setupSaid = (sent[SETUP_THREAD] ?? []).length
+  /** Its tasks under way now. */
+  const busyIds = owner.threads.filter((t) => working.includes(t.id)).map((t) => t.id)
+  const busy = busyIds.length > 0
   const ownerName = owner.name.split(' - ')[0]
-  const isScoutIntro = activeId === DEFAULT_THREAD
+  /** Which agent each task belongs to, current for work that ends later. */
+  const taskOwner = useRef(new Map<string, string>())
+  taskOwner.current = new Map(all.flatMap((a) => a.threads.map((t) => [t.id, a.id] as const)))
+
+  /* Reply and react, as in a messenger: any message can be quoted in a reply or get an emoji. */
+  const [reactions, setReactions] = useState<Record<string, Reaction>>({ [SCOUT_TURNS.you]: { agent: '👍' } })
+  const [replying, setReplying] = useState<{ id: string; who: string; text: string } | null>(null)
+  useEffect(() => setReplying(null), [owner.id])
+  /** A project chosen in the box for what you write next; null is none. Unset follows the task the conversation is on. */
+  const [tag, setTag] = useState<Record<string, string | null>>({})
+  /** Where the conversation scrolls to next: its newest message, a task, or one message. */
+  const [jump, setJump] = useState<{ to: string; n: number; smooth: boolean } | null>(null)
+  const jumpTo = (to: string, smooth = false) => setJump((j) => ({ to, n: (j?.n ?? 0) + 1, smooth }))
 
 
 
@@ -132,10 +191,32 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
     const el = scroller.current
     if (el) el.scrollTo({ top: el.scrollHeight, behavior: smooth && !reducedMotion() ? 'smooth' : 'auto' })
   }, [])
-  useLayoutEffect(() => toBottom(false), [activeId, toBottom])
+  /** Whether the conversation is at its newest message; it then follows each new one. */
+  const atEnd = useRef(true)
+  useLayoutEffect(() => {
+    if (!jump) return
+    if (jump.to === 'end') {
+      atEnd.current = true
+      return toBottom(jump.smooth)
+    }
+    const el = scroller.current
+    const target = document.getElementById(jump.to)
+    if (!el || !target || !el.contains(target)) return toBottom(false)
+    atEnd.current = false
+    /* Only the conversation scrolls (scrollIntoView would move the page too), leaving room for the floating header. */
+    const top = target.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - JUMP_GAP
+    el.scrollTo({ top, behavior: jump.smooth && !reducedMotion() ? 'smooth' : 'auto' })
+    /* Lit for a moment, so the eye finds it. */
+    target.classList.remove('jump-flash')
+    void target.offsetWidth
+    target.classList.add('jump-flash')
+    const t = window.setTimeout(() => target.classList.remove('jump-flash'), FLASH_MS)
+    return () => clearTimeout(t)
+  }, [jump, toBottom])
   useEffect(() => {
-    if (mine.length) toBottom(true)
-  }, [mine.length, toBottom])
+    if (liveCount && (atEnd.current || lastFromYou)) toBottom(true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveCount, toBottom])
 
   /* What is drawn over the page (Buddy) slides over with it on a phone. */
   useEffect(() => {
@@ -199,11 +280,32 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
   /** The next chat from home is incognito: listed nowhere, gone when you leave it. */
   const [incognito, setIncognito] = useState(false)
 
+  /** Opens a task: its agent's conversation, at the point the task starts (or at the end, when it is the newest). */
   const select = (next: Thread) => {
+    const agent = all.find((a) => a.threads.some((t) => t.id === next.id))
+    const newest = agent && liveTask(entriesOf(agent), agent)
+    const here = agent?.id === owner.id && place === 'chat' && !page
     setActiveId(next.id)
     setHome(false)
     setPage(null)
     setDrawer(false)
+    jumpTo(!agent || newest === next.id ? 'end' : `task-${next.id}`, here)
+  }
+  /** Opens a conversation at one point in it: a task's start or a message. */
+  const openAt = (thread: Thread, target: string) => {
+    setActiveId(thread.id)
+    setHome(false)
+    setPage(null)
+    setDrawer(false)
+    jumpTo(target)
+  }
+  /** Shows a conversation from the start of the given task, at its newest message. */
+  const goTo = (id: string) => {
+    setActiveId(id)
+    setHome(false)
+    setPage(null)
+    setDrawer(false)
+    jumpTo('end')
   }
 
   const editThreads = (fn: (threads: Thread[]) => Thread[], agentId?: string) => {
@@ -223,7 +325,9 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
   const remove = (id: string) => {
     editThreads((ts) => ts.filter((t) => t.id !== id))
     if (id === activeId) {
-      const next = all.flatMap((a) => a.threads).find((t) => t.id !== id)
+      /* Stay in the same agent's conversation when it has other tasks. */
+      const agent = all.find((a) => a.threads.some((t) => t.id === id))
+      const next = agent?.threads.find((t) => t.id !== id) ?? all.flatMap((a) => a.threads).find((t) => t.id !== id)
       if (next) setActiveId(next.id)
     }
   }
@@ -249,14 +353,23 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
     }
   }
 
-  const newChat = (agentId: string = owner.id, project?: string, incognito?: boolean) => {
-    const fresh: Thread = { id: `chat-${Date.now()}`, title: 'New chat', project, age: 0, at: 'Now', incognito }
+  /** A new task in an agent's conversation. It is not opened: what is said in it comes at the conversation's end. */
+  const newTask = (agentId: string, title: string, project?: string, incognito?: boolean) => {
+    const fresh: Thread = { id: `chat-${Date.now()}`, title, project, age: 0, at: 'Now', incognito }
     editThreads((ts) => [fresh, ...ts], agentId)
-    setActiveId(fresh.id)
-    setHome(false)
-    setPage(null)
-    setDrawer(false)
     return fresh.id
+  }
+
+  /**
+   * There is no new chat any more: an agent has one conversation. This opens it
+   * at its newest message; a project given here goes on what you write next.
+   */
+  const newChat = (agentId: string = owner.id, project?: string) => {
+    const agent = all.find((a) => a.id === agentId)
+    const id = (agent && liveTask(entriesOf(agent), agent)) ?? newTask(agentId, 'New chat', project)
+    if (project) setTag((t) => ({ ...t, [agentId]: project }))
+    goTo(id)
+    return id
   }
 
   /* Projects: workspace-wide, assigned per agent. A chat is filed under at most one of its agent's projects. */
@@ -266,7 +379,7 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
    * The column on the right: the agent's own panel, or its chat history. One at
    * a time. Both follow the agent you are with and stay until closed.
    */
-  const [side, setSide] = useState<'agent' | 'history' | null>(null)
+  const [side, setSide] = useState<'agent' | 'history' | 'index' | null>(null)
   /** How the history was opened: `n` makes a fresh start of each opening. */
   const [historyOpts, setHistoryOpts] = useState<{ n: number; query?: string; everyone?: boolean }>({ n: 0 })
   const openHistory = (opts: { query?: string; everyone?: boolean } = {}) => {
@@ -294,11 +407,10 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
     return fresh.id
   }
 
-  /** Saves an agent's projects. Chats in a project it lost stay with the agent, loose. */
+  /** Saves an agent's projects. Its tasks in a project it left stay filed there, as from a former member. */
   const assignProjects = (agentId: string, ids: string[], created: Project[]) => {
     if (created.length) setProjects((list) => [...list, ...created])
-    const agent = all.find((a) => a.id === agentId)
-    if (agent) updateAgent(agentId, { projects: ids, threads: agent.threads.map((t) => (t.project && !ids.includes(t.project) ? { ...t, project: undefined } : t)) })
+    if (all.some((a) => a.id === agentId)) updateAgent(agentId, { projects: ids })
     setAssigning(null)
   }
 
@@ -309,22 +421,76 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
 
   const renameProject = (projectId: string, name: string) => setProjects((list) => list.map((p) => (p.id === projectId ? { ...p, name } : p)))
 
-  const say = (id: string, turn: Turn) => setSent((s) => ({ ...s, [id]: [...(s[id] ?? []), turn] }))
+  /** Adds a turn to a task and returns its id. */
+  const seq = useRef(0)
+  const say = (id: string, turn: Turn) => {
+    const n = ++seq.current
+    const said = { ...turn, id: turn.id ?? `live-${n}`, seq: n, at: turn.at ?? clock() }
+    setSent((s) => ({ ...s, [id]: [...(s[id] ?? []), said] }))
+    return said.id
+  }
+
+  /** Your reaction on a message; the same emoji again takes it back. On an agent's message the agent answers it. */
+  const react = (turnId: string, emoji: string, agentTurn: boolean) => {
+    const undo = reactions[turnId]?.you === emoji
+    setReactions((r) => ({ ...r, [turnId]: { ...r[turnId], you: undo ? undefined : emoji } }))
+    const task = live
+    if (!agentTurn || undo || !task) return
+    if (emoji === '👍') {
+      if (working.includes(task)) return
+      const said = entries.find((e) => e.kind === 'turn' && e.turn.id === turnId)
+      const what = said?.kind === 'turn' ? [...said.turn.text, ...(said.turn.list ?? []), said.turn.close ?? ''] : [quotable.get(turnId)?.text ?? '']
+      jumpTo('end', true)
+      work(task, owner.id, [wentAhead(what)], () => ({ close: 'Should I carry on with the next step, or is there anything you want to check first?', replyTo: turnId }), GO_STEPS)
+      return
+    }
+    if (emoji === '👎') {
+      timers.current.push(
+        window.setTimeout(() => {
+          say(task, { from: 'agent', ...RETHINK, replyTo: turnId })
+          bump(task, (t) => ({ ...t, preview: RETHINK.text[0] }))
+        }, ACK_MS),
+      )
+      return
+    }
+    if (!ACK[emoji]) return
+    timers.current.push(
+      window.setTimeout(() => {
+        say(task, { from: 'agent', text: [ACK[emoji]], replyTo: turnId })
+        bump(task, (t) => ({ ...t, preview: ACK[emoji] }))
+      }, ACK_MS),
+    )
+  }
+  /** One of the quick answers under an agent's message: said as yours, and the agent gets to work on it. */
+  const choose = (turnId: string, choice: string) => {
+    const task = live
+    const next = RETHOUGHT[choice]
+    if (!task || !next || working.includes(task)) return
+    say(task, { from: 'you', text: [choice], replyTo: turnId })
+    bump(task, (t) => ({ ...t, preview: `You: ${choice}` }))
+    jumpTo('end', true)
+    work(task, owner.id, next.turn.text, () => ({ list: next.turn.list, close: next.turn.close }), next.steps)
+  }
+  /** The agent's own reaction to something you wrote. */
+  const notice = (turnId: string, text: string) => {
+    const emoji = noticed(text)
+    if (emoji) timers.current.push(window.setTimeout(() => setReactions((r) => ({ ...r, [turnId]: { ...r[turnId], agent: emoji } })), NOTICE_MS))
+  }
   /* Chats an agent has finished in that you haven't seen since: marked in the
      sidebar and the chat lists until you open them. */
   const [done, setDone] = useState<string[]>([])
   const seen = (id: string) => setDone((d) => (d.includes(id) ? d.filter((x) => x !== id) : d))
-  /** The chat in front of you now, for work that ends later; none on a project's page or in a hidden tab. */
+  /** The agent whose conversation is in front of you now, for work that ends later; none on a project's page or in a hidden tab. */
   const inView = useRef<string | null>(null)
   useEffect(() => {
     const look = () => {
-      inView.current = home || browsing || page || document.hidden ? null : activeId
-      if (inView.current) seen(inView.current)
+      inView.current = home || browsing || page || document.hidden ? null : owner.id
+      if (inView.current) owner.threads.forEach((t) => seen(t.id))
     }
     look()
     document.addEventListener('visibilitychange', look)
     return () => document.removeEventListener('visibilitychange', look)
-  }, [activeId, page, home, browsing])
+  }, [owner.id, page, home, browsing])
 
   /* Leaving an incognito chat deletes it. */
   useEffect(() => {
@@ -350,7 +516,8 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
     setWorking((w) => w.filter((x) => x !== id))
     setDone((d) => (d.includes(id) ? d : [...d, id]))
     playDone()
-    if (inView.current === id) timers.current.push(window.setTimeout(() => inView.current === id && seen(id), DONE_MS))
+    const agentId = taskOwner.current.get(id)
+    if (agentId && inView.current === agentId) timers.current.push(window.setTimeout(() => inView.current === agentId && seen(id), DONE_MS))
   }
 
   /* Invoice chaser is working when the page opens and finishes a little later, to show the done state beside Siera's working one. */
@@ -364,9 +531,12 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
   /** How many answers each agent has given, to go through its sample replies in turn. */
   const answered = useRef<Record<string, number>>({})
 
-  /** Sets the agent working on a chat; when it is done it answers there. */
-  const work = (id: string, agentId: string, answer?: string[], done?: () => Partial<Turn>) => {
+  /** What an agent shows while it works on a task, when it is not its usual steps. */
+  const [stepsFor, setStepsFor] = useState<Record<string, string[]>>({})
+  /** Sets the agent working on a chat; when it is done it answers there. `steps` is what it shows meanwhile. */
+  const work = (id: string, agentId: string, answer?: string[], done?: () => Partial<Turn>, steps?: string[]) => {
     setWorking((w) => (w.includes(id) ? w : [...w, id]))
+    setStepsFor(({ [id]: _was, ...rest }) => (steps ? { ...rest, [id]: steps } : rest))
     const t = window.setTimeout(() => {
         const n = answered.current[agentId] ?? 0
         const options = REPLIES[agentId] ?? REPLIES.default
@@ -379,11 +549,22 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
   }
 
   /** Sending a message sets the agent working on that chat until it replies. */
+  /**
+   * Sending carries on the task the conversation is on. A different project
+   * chosen in the box starts a new task in that project, at the end of the
+   * same conversation.
+   */
   const send = (text: string) => {
-    const id = activeId
-    say(id, { from: 'you', text: [text] })
-    /* The chat (and its project) moves to the top of every most-recent-first list. A new chat is named after its first message. */
+    const quote = replying?.id
+    setReplying(null)
+    const picked = tag[owner.id]
+    let id = live
+    if (!id || (picked !== undefined && (picked ?? undefined) !== liveThread?.project)) id = newTask(owner.id, shorten(text), picked ?? undefined)
+    setTag(({ [owner.id]: _done, ...rest }) => rest)
+    notice(say(id, { from: 'you', text: [text], replyTo: quote }), text)
+    /* The task (and its project) moves to the top of every most-recent-first list. A new one is named after its first message. */
     bump(id, (t) => ({ ...t, title: t.title === 'New chat' ? shorten(text) : t.title, preview: `You: ${text}` }))
+    jumpTo('end', true)
     if (owner.id === 'buddy' && create(id, text)) return
     work(id, owner.id)
   }
@@ -453,8 +634,7 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
   }
   const resumeSetup = () => {
     setSetupStep(firstOpen(setup))
-    const t = buddy.threads.find((x) => x.id === SETUP_THREAD)
-    if (t) select(t)
+    if (buddy.threads.some((x) => x.id === SETUP_THREAD)) goTo(SETUP_THREAD)
   }
   const inSetup = onboarding && setupStep < SETUP_DONE
   /* Each answer adds to the chat: stay on the newest. */
@@ -498,18 +678,13 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
   const buddyOnCards = hasWork && !workHidden && (wide ? !collapsed : drawer)
 
   const [pins, setPins] = useState(loadPins)
-  const [view, setView] = useState(loadView)
-  const changeView = (next: SidebarView) => {
-    setView(next)
-    saveView(next)
-  }
   const changePins = (next: string[]) => {
     setPins(next)
     savePins(next)
   }
 
   const sidebar = (onClose?: () => void) => (
-    <ChatSidebar onCollapse={onClose ? undefined : () => setCollapsed(true)} buddy={listed(buddy)} agents={agents.map(listed)} activeId={home || browsing ? '' : activeId} working={working} done={done} onSelect={select} onRename={rename} onDelete={remove} onNewChat={(agent, project) => newChat(agent.id, project)} onHome={goHome} onProjects={openProjects} browsing={browsing} workHidden={workHidden} here={onClose ? !wide && drawer : wide && !collapsed} workReady={workReady} onWorkHidden={setWorkHidden} pins={pins} onPins={changePins} onCreateAgent={startCreate} pinnedAgents={pinnedAgents} onPinAgent={pinAgent} onDeleteAgent={deleteAgent} onCreateProject={createProject} projects={projects} onMoveThread={moveThread} onRenameProject={renameProject} onRemoveProject={(agent, id) => removeProject(agent.id, id)} page={page ?? undefined} view={view} onView={changeView} onOpenProject={(agent, projectId, forAll) => {
+    <ChatSidebar onCollapse={onClose ? undefined : () => setCollapsed(true)} buddy={listed(buddy)} agents={agents.map(listed)} activeId={home || browsing ? '' : activeId} working={working} done={done} onSelect={select} onRename={rename} onDelete={remove} onNewChat={(agent, project) => newChat(agent.id, project)} onHome={goHome} onProjects={openProjects} browsing={browsing} workHidden={workHidden} here={onClose ? !wide && drawer : wide && !collapsed} workReady={workReady} onWorkHidden={setWorkHidden} pins={pins} onPins={changePins} onCreateAgent={startCreate} pinnedAgents={pinnedAgents} onPinAgent={pinAgent} onDeleteAgent={deleteAgent} projects={projects} onRenameProject={renameProject} onRemoveProject={(agent, id) => removeProject(agent.id, id)} page={page ?? undefined} onOpenProject={(agent, projectId, forAll) => {
       setPage({ agentId: agent.id, projectId, all: forAll })
       setHome(false)
       setDrawer(false)
@@ -522,25 +697,23 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
     }} onSettings={openSettings} bell={bell} onClose={onClose} />
   )
 
-  /* Scout's introduction is sample content; it keeps its sender even after Scout is deleted. */
-  const scout = agents.find((a) => a.id === 'scout') ?? CHAT_AGENTS.find((a) => a.id === 'scout')!
   /* On a project page the header's history and new chat act for the agent the page was opened from. */
   const pageMembers = page ? all.filter((a) => a.projects?.includes(page.projectId)) : []
   const pageAgent = page ? (pageMembers.find((a) => a.id === page.agentId) ?? pageMembers[0] ?? all.find((a) => a.id === page.agentId)) : undefined
   const pageProject = page ? projects.find((p) => p.id === page.projectId) : undefined
   const lead = pageAgent ?? owner
-  const leadProject = pageProject?.id ?? thread?.project
 
   useEffect(() => {
-    document.title = home ? 'Home · Klax' : browsing ? 'Projects · Klax' : `${pageProject?.name ?? title} · Klax`
-  }, [title, pageProject?.name, home, browsing])
+    document.title = home ? 'Home · Klax' : browsing ? 'Projects · Klax' : `${pageProject?.name ?? ownerName} · Klax`
+  }, [ownerName, pageProject?.name, home, browsing])
 
   /** The project page's composer: the first message starts a new chat in the project and opens it. */
   const startInProject = (text: string) => {
     if (!pageAgent || !pageProject) return
     if (!pageAgent.projects?.includes(pageProject.id)) updateAgent(pageAgent.id, { projects: [...(pageAgent.projects ?? []), pageProject.id] })
-    const id = newChat(pageAgent.id, pageProject.id)
-    editThreads((ts) => ts.map((t) => (t.id === id ? { ...t, title: shorten(text), preview: `You: ${text}` } : t)), pageAgent.id)
+    const id = newTask(pageAgent.id, shorten(text), pageProject.id)
+    goTo(id)
+    bump(id, (t) => ({ ...t, preview: `You: ${text}` }))
     say(id, { from: 'you', text: [text] })
     work(id, pageAgent.id)
   }
@@ -550,9 +723,10 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
     const target = all.find((a) => a.id === homeAgent) ?? buddy
     const project = incognito ? undefined : homeProject
     if (project && !target.projects?.includes(project)) updateAgent(target.id, { projects: [...(target.projects ?? []), project] })
-    const id = newChat(target.id, project, incognito)
-    editThreads((ts) => ts.map((t) => (t.id === id ? { ...t, title: shorten(text), preview: `You: ${text}` } : t)), target.id)
-    say(id, { from: 'you', text: [text] })
+    const id = newTask(target.id, shorten(text), project, incognito)
+    goTo(id)
+    bump(id, (t) => ({ ...t, preview: `You: ${text}` }))
+    notice(say(id, { from: 'you', text: [text] }), text)
     if (target.id !== 'buddy') work(id, target.id)
     else if (text === CREATE_PROMPT) {
       setMaking((m) => ({ ...m, [id]: {} }))
@@ -570,27 +744,27 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
   /** A ready-made agent: added to your agents the first time, then opened. */
   const openTemplate = (t: AgentTemplate) => {
     const have = agents.find((a) => a.id === t.id)
-    if (have) return have.threads[0] ? select(have.threads[0]) : void newChat(have.id)
+    if (have) return void newChat(have.id)
     const thread: Thread = { id: `${t.id}-hello`, title: 'Getting started', age: 0, at: 'Now', preview: `Hi, I’m ${t.name}.` }
     setAgents((list) => [{ id: t.id, name: t.name, look: t.look, avatar: avatarSrc(t.look), about: t.about, visibility: 'Only me', threads: [thread] }, ...list])
     say(thread.id, { from: 'agent', text: [`Hi, I’m ${t.name}.`, `${t.about}.`, `I work with ${t.apps.map((a) => a.name).join(', ')}. What should we start with?`] })
     select(thread)
   }
 
-  /** Which agents are in a project. One that leaves takes its conversations out of it. */
+  /** Which agents are in a project. One that leaves keeps its tasks there, marked as from a former member. */
   const setMembers = (projectId: string, ids: string[]) =>
     all.forEach((a) => {
       const on = ids.includes(a.id)
       if (on === !!a.projects?.includes(projectId)) return
-      if (on) updateAgent(a.id, { projects: [...(a.projects ?? []), projectId] })
-      else updateAgent(a.id, { projects: a.projects?.filter((p) => p !== projectId), threads: a.threads.map((t) => (t.project === projectId ? { ...t, project: undefined } : t)) })
+      updateAgent(a.id, { projects: on ? [...(a.projects ?? []), projectId] : a.projects?.filter((p) => p !== projectId) })
     })
   /** Where the project page puts its own actions in the header. */
   const [pageActions, setPageActions] = useState<HTMLElement | null>(null)
 
   const updateProject = (projectId: string, patch: Partial<Project>) => setProjects((list) => list.map((p) => (p.id === projectId ? { ...p, ...patch } : p)))
-  /** The open chat's project, while its agent still works in it. */
-  const currentProject = thread?.project && owner.projects?.includes(thread.project) ? projects.find((p) => p.id === thread.project) : undefined
+  /** The project in the box: one chosen there, or else that of the task the conversation is on, while its agent still works in it. */
+  const boxProjectId = tag[owner.id] === undefined ? liveThread?.project : (tag[owner.id] ?? undefined)
+  const currentProject = boxProjectId && owner.projects?.includes(boxProjectId) ? projects.find((p) => p.id === boxProjectId) : undefined
 
   /* The gear and the account menu open the full-screen Settings already built
      (src/pages/settings/AdminSettings.tsx): the user's own pages at #personal/…,
@@ -620,9 +794,10 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
   /* The agent's side panel, opened from its name in the header. It follows the
      agent of the open chat, Buddy included; only Buddy's face can't be changed. */
   const agentButton = useRef<HTMLButtonElement>(null)
-  const shown = side === 'history' ? 'history' : side === 'agent' && !page && !home && !browsing ? 'agent' : null
+  const inChat = !page && !home && !browsing
+  const shown = side === 'history' ? 'history' : side === 'index' && inChat ? 'index' : side === 'agent' && inChat ? 'agent' : null
   /* What the column holds; on the way out, what it held, until it has closed. */
-  const [held, setHeld] = useState<{ kind: 'agent' | 'history'; id: string } | null>(null)
+  const [held, setHeld] = useState<{ kind: 'agent' | 'history' | 'index'; id: string } | null>(null)
   useEffect(() => {
     if (shown) return setHeld({ kind: shown, id: lead.id })
     const t = window.setTimeout(() => setHeld(null), PANEL_MS)
@@ -636,11 +811,10 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
   useLayoutEffect(() => {
     const el = scroller.current
     if (!el) return
-    el.scrollTop = el.scrollHeight
-    let atEnd = true
-    const onScroll = () => (atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 12)
+    if (atEnd.current) el.scrollTop = el.scrollHeight
+    const onScroll = () => (atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 12)
     const ro = new ResizeObserver(() => {
-      if (atEnd) el.scrollTop = el.scrollHeight
+      if (atEnd.current) el.scrollTop = el.scrollHeight
     })
     el.addEventListener('scroll', onScroll, { passive: true })
     ro.observe(el)
@@ -649,7 +823,7 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
       el.removeEventListener('scroll', onScroll)
       ro.disconnect()
     }
-  }, [page, home])
+  }, [page, home, browsing])
 
   const updateAgent = (id: string, patch: Partial<ChatAgent>) => (id === 'buddy' ? setBuddy((b) => ({ ...b, ...patch })) : setAgents((list) => list.map((a) => (a.id === id ? { ...a, ...patch } : a))))
 
@@ -660,6 +834,216 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
     editThreads((ts) => [{ id, title: `${r.name} · ${day}`, routine: true, age: 0, at: 'Now', preview: 'Routine run: started by you.' }, ...ts], agentId)
     say(id, { from: 'agent', text: [`Running “${r.name}” now.`] })
     work(id, agentId, [`Routine run: “${r.name}” finished.`, 'Everything is up to date. I’ll run it again on schedule.'])
+  }
+
+  /* Anything in the conversation can be quoted in a reply: who said it and what. */
+  const scoutName = owner.name.split(' - ')[0]
+  const quotable = new Map<string, { who: string; text: string }>()
+  for (const e of entries) {
+    if (e.kind === 'turn') quotable.set(e.turn.id, { who: e.turn.from === 'you' ? 'You' : ownerName, text: gist(e.turn) })
+    if (e.kind === 'scout') {
+      quotable.set(SCOUT_TURNS.intro, { who: scoutName, text: plain([...SCOUT_INTRO, ...SCOUT_ASKS, ...SCOUT_CLOSE]) })
+      quotable.set(SCOUT_TURNS.you, { who: 'You', text: USER_REPLY })
+      quotable.set(SCOUT_TURNS.apps, { who: scoutName, text: APPROVAL_LEAD })
+    }
+  }
+  /** Every message in order, Scout's three included: what "Delete from here down" counts from. */
+  const order = entries.flatMap((e) => (e.kind === 'turn' ? [e.turn.id] : e.kind === 'scout' ? Object.values(SCOUT_TURNS).filter((id) => !cut.includes(id)) : []))
+  const quoteOf = (id: string | undefined, dark = false) => {
+    const q = id ? quotable.get(id) : undefined
+    return q ? <Quote who={q.who} text={q.text} dark={dark} onJump={() => jumpTo(`msg-${id}`, true)} /> : undefined
+  }
+
+  /* The more menu: copy, read aloud, delete from here down, pin. */
+  const [speaking, setSpeaking] = useState<string | null>(null)
+  const speak = (id: string) => {
+    if (!('speechSynthesis' in window)) return
+    window.speechSynthesis.cancel()
+    if (speaking === id) return setSpeaking(null)
+    const u = new SpeechSynthesisUtterance(quotable.get(id)?.text ?? '')
+    u.onend = u.onerror = () => setSpeaking((s) => (s === id ? null : s))
+    window.speechSynthesis.speak(u)
+    setSpeaking(id)
+  }
+  useEffect(() => () => void ('speechSynthesis' in window && window.speechSynthesis.cancel()), [])
+  /** One pinned message per conversation, shown under the header. */
+  const [pinned, setPinned] = useState<Record<string, string>>({})
+  const pinnedId = pinned[owner.id] && order.includes(pinned[owner.id]) ? pinned[owner.id] : undefined
+  const [note, setNote] = useState('')
+  useEffect(() => {
+    if (!note) return
+    const t = window.setTimeout(() => setNote(''), 3000)
+    return () => clearTimeout(t)
+  }, [note])
+  const deleteFrom = (id: string) => {
+    const i = order.indexOf(id)
+    if (i < 0) return
+    const gone = order.slice(i)
+    setCut((c) => [...c, ...gone])
+    if (replying && gone.includes(replying.id)) setReplying(null)
+    setNote(`${gone.length} ${gone.length === 1 ? 'message' : 'messages'} deleted`)
+  }
+
+  const tools = (id: string, who: string, agentTurn: boolean) => (
+    <MessageTools
+      who={who}
+      side={agentTurn ? 'agent' : 'you'}
+      mine={reactions[id]?.you}
+      pinned={pinnedId === id}
+      speaking={speaking === id}
+      onReact={(emoji) => react(id, emoji, agentTurn)}
+      onReply={() => {
+        const q = quotable.get(id)
+        if (q) setReplying({ id, ...q })
+      }}
+      onCopy={() => {
+        void navigator.clipboard?.writeText(quotable.get(id)?.text ?? '')
+        setNote('Message copied')
+      }}
+      onSpeak={() => speak(id)}
+      onDelete={() => deleteFrom(id)}
+      onPin={() => setPinned((p) => ({ ...p, [owner.id]: pinnedId === id ? '' : id }))}
+    />
+  )
+  const badges = (id: string) => {
+    const r = reactions[id]
+    return r?.you || r?.agent ? <Reactions reaction={r} agentName={ownerName} onUndo={() => r.you && react(id, r.you, false)} /> : undefined
+  }
+  const projectName = (id?: string) => (id ? projects.find((p) => p.id === id)?.name : undefined)
+  /** Your messages take the colour of the agent you are talking to: its avatar's, or Buddy's own. */
+  const youColor = { '--color-you': owner.id === 'buddy' ? 'var(--color-buddy-send)' : owner.look ? `var(--color-avatar-${owner.look.color})` : undefined } as CSSProperties
+  const textCol = 'flex flex-col gap-[10px]'
+
+  /** One entry of the conversation: where a task starts, a turn, or a part the page draws itself. `prev` is the entry before it. */
+  const conversationEntry = (e: Entry, prev?: Entry) => {
+    if (e.kind === 'divider') {
+      const p = projectName(e.thread.project)
+      return (
+        <div key={e.key} id={e.first ? `task-${e.thread.id}` : undefined} className="-mx-[8px] flex scroll-mt-[96px] justify-center rounded-[var(--radius-card)] px-[8px] pt-[12px] pb-[4px]">
+          <h2 className="flex max-w-full min-w-0 items-center gap-[6px] text-xs/[var(--leading-snug)] text-grey-500">
+            {e.thread.routine && <RefreshCw size={12} strokeWidth={1.6} aria-hidden className="shrink-0" />}
+            <span className="truncate">{e.thread.title}</span>
+            {p && (
+              <span className="flex shrink-0 items-center gap-[4px]">
+                <span aria-hidden>·</span>
+                <Folder size={11} strokeWidth={1.6} aria-hidden />
+                {p}
+              </span>
+            )}
+            <span className="shrink-0">· {e.when}</span>
+          </h2>
+        </div>
+      )
+    }
+    if (e.kind === 'setup') return <div key={e.key}>{setupStep === 0 ? <SetupHero /> : <SetupTranscript answers={setup} upTo={setupStep} at={e.thread.at ?? REPLY_TIME} />}</div>
+    /* The same speaker carrying on sits close to the turn before. */
+    const prevFrom = prev?.kind === 'turn' ? prev.turn.from : prev?.kind === 'scout' ? 'agent' : undefined
+    if (e.kind === 'scout') {
+      const show = (id: string) => !cut.includes(id)
+      return (
+        <div key={e.key} className="flex flex-col gap-[16px]">
+          {show(SCOUT_TURNS.intro) && (
+            <AgentMessage id={`msg-${SCOUT_TURNS.intro}`} name={scoutName} tight={prevFrom === 'agent'} reactions={badges(SCOUT_TURNS.intro)} quote={undefined} tools={tools(SCOUT_TURNS.intro, scoutName, true)}>
+              <div className={textCol}>
+                {SCOUT_INTRO.map((row, i) => (
+                  <p key={i}>
+                    <RichText parts={row} />
+                  </p>
+                ))}
+                <ol className="flex list-decimal flex-col gap-[4px] pl-[22px] marker:text-grey-600">
+                  {SCOUT_ASKS.map((row, i) => (
+                    <li key={i} className="pl-[2px]">
+                      <RichText parts={row} />
+                    </li>
+                  ))}
+                </ol>
+                {SCOUT_CLOSE.map((row, i) => (
+                  <p key={i}>
+                    <RichText parts={row} />
+                  </p>
+                ))}
+              </div>
+            </AgentMessage>
+          )}
+
+          {show(SCOUT_TURNS.you) && <UserMessage id={`msg-${SCOUT_TURNS.you}`} text={USER_REPLY} reactions={badges(SCOUT_TURNS.you)} tools={tools(SCOUT_TURNS.you, 'your message', false)} />}
+
+          {show(SCOUT_TURNS.apps) && (
+            <AgentMessage
+              id={`msg-${SCOUT_TURNS.apps}`}
+              name={scoutName}
+              reactions={badges(SCOUT_TURNS.apps)}
+              tools={tools(SCOUT_TURNS.apps, scoutName, true)}
+              below={
+                <>
+                  <ul aria-label="Apps Scout is asking to use" className="flex w-full max-w-[706px] flex-col gap-[8px]">
+                    {INTEGRATION_REQUESTS.map((app) => (
+                      <ConnectionCard key={app.id} app={app} decision={decisions[app.id] ?? 'pending'} onDecide={(d) => decide(app.id, d)} />
+                    ))}
+                  </ul>
+                  <p role="status" className={settled.length === INTEGRATION_REQUESTS.length ? 'text-xs/[var(--leading-relaxed)] text-grey-600 sm:px-[2px]' : 'sr-only'}>
+                    {settled.length === INTEGRATION_REQUESTS.length &&
+                      (connected.length === 0
+                        ? 'No apps connected. Scout will work from what you share in this chat.'
+                        : `${connected.length} of ${INTEGRATION_REQUESTS.length} apps connected${connected.length < INTEGRATION_REQUESTS.length ? '. Scout will work with what it has.' : '. Scout is ready to start.'}`)}
+                  </p>
+                </>
+              }
+            >
+              <p>{APPROVAL_LEAD}</p>
+            </AgentMessage>
+          )}
+        </div>
+      )
+    }
+    const { turn } = e
+    const tight = prev?.kind !== 'divider' && prevFrom === turn.from
+    /* Quick answers are offered while they are still the last word and the agent is free. */
+    const offered = !!turn.choices?.length && entries[entries.length - 1]?.key === e.key && !busy
+    if (turn.from === 'you')
+      return <UserMessage key={e.key} id={`msg-${turn.id}`} tight={tight} text={turn.text.join('\n\n')} files={turn.files} quote={quoteOf(turn.replyTo, true)} reactions={badges(turn.id)} tools={tools(turn.id, 'your message', false)} />
+    return (
+      <AgentMessage
+        key={e.key}
+        id={`msg-${turn.id}`}
+        name={ownerName}
+        tight={tight}
+        quote={quoteOf(turn.replyTo)}
+        reactions={badges(turn.id)}
+        tools={tools(turn.id, ownerName, true)}
+        below={
+          (turn.files || turn.open || offered) && (
+            <>
+              {turn.files && <FileChips files={turn.files} />}
+              {turn.open && <OpenAgent agent={agents.find((a) => a.id === turn.open)} onOpen={(a) => newChat(a.id)} />}
+              {offered && (
+                <div role="group" aria-label="Quick answers" className="flex flex-wrap gap-[8px]">
+                  {turn.choices!.map((c) => (
+                    <button key={c} type="button" onClick={() => choose(turn.id, c)} className={`flex h-[32px] cursor-pointer items-center rounded-[var(--radius-pill)] border border-solid border-rule bg-surface px-[14px] text-sm text-grey-900 transition-colors hover:border-rule-strong hover:text-grey-950 ${ring}`}>
+                      {c}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
+          )
+        }
+      >
+        <div className={textCol}>
+          {turn.text.map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+          {turn.list && (
+            <ul className="flex list-disc flex-col gap-[4px] pl-[20px] marker:text-grey-500">
+              {turn.list.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          )}
+          {turn.close && <p>{turn.close}</p>}
+        </div>
+      </AgentMessage>
+    )
   }
 
   return (
@@ -776,23 +1160,18 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
                     <span className="hidden @xl/main:inline">Incognito</span>
                   </span>
                 )}
-            {/* This agent's chat history, in the column on the right. */}
+            {/* In a conversation: its tasks, files and approvals, to jump to. On a project's page: the agent's history. */}
             <button
               ref={historyButton}
               type="button"
-              onClick={() => (shown === 'history' ? setSide(null) : openHistory())}
-              aria-label={`Chat history with ${lead.name}`}
-              aria-expanded={shown === 'history'}
-              title="Chat history"
-              className={`flex size-[34px] cursor-pointer items-center justify-center rounded-[var(--radius-card)] border-[0.25px] border-solid border-grey-200 transition-colors hover:bg-grey-50 hover:text-grey-950 ${shown === 'history' ? 'bg-grey-50 text-grey-950' : 'bg-surface text-grey-950'} ${ring}`}
+              onClick={() => (page ? (shown === 'history' ? setSide(null) : openHistory()) : setSide((o) => (o === 'index' ? null : 'index')))}
+              aria-label={page ? `Chat history with ${lead.name}` : `Threads with ${lead.name}`}
+              aria-expanded={shown === 'history' || shown === 'index'}
+              title={page ? 'Chat history' : 'Threads'}
+              className={`flex size-[34px] cursor-pointer items-center justify-center rounded-[var(--radius-card)] border-[0.25px] border-solid border-grey-200 transition-colors hover:bg-grey-50 hover:text-grey-950 ${shown === 'history' || shown === 'index' ? 'bg-grey-50 text-grey-950' : 'bg-surface text-grey-950'} ${ring}`}
             >
               <Clock4 size={18} strokeWidth={1.6} aria-hidden />
             </button>
-            {!page && (
-            <button type="button" onClick={() => newChat(lead.id, leadProject)} aria-label={`New chat with ${lead.name}${leadProject ? ' in this project' : ''}`} title="New chat" className={`flex size-[34px] cursor-pointer items-center justify-center rounded-[var(--radius-card)] border-[0.25px] border-solid border-grey-200 bg-surface text-grey-950 transition-colors hover:bg-grey-50 hover:text-grey-950 ${ring}`}>
-              <Plus size={18} strokeWidth={1.6} aria-hidden />
-            </button>
-            )}
               </>
             )}
           </div>
@@ -843,6 +1222,8 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
             working={working}
             models={CHAT_MODELS}
             onSelect={(t) => select(t)}
+            feed={all.map(listed).flatMap((a) => indexOf(a, entriesOf(a), decisions, working, done))}
+            onJump={(item) => openAt(item.thread, item.target)}
             onStart={startInProject}
             onUpdate={(patch) => updateProject(pageProject.id, patch)}
             onRenameThread={rename}
@@ -851,83 +1232,32 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
           />
         ) : (
         <>
-        <div ref={scroller} className="min-h-0 flex-1 scroll-pt-[80px] overflow-y-auto [scrollbar-gutter:stable] [scrollbar-width:thin]">
-          <div className={`mx-auto flex w-full max-w-[816px] flex-col gap-[32px] px-[16px] pt-[76px] pb-[40px] sm:pt-[92px] @xl/main:gap-[40px] @xl/main:px-[32px] ${onboarding && setupStep === 0 && !mine.length ? 'min-h-full' : ''}`}>
-            {onboarding ? (
-              setupStep === 0 ? <SetupHero /> : <SetupTranscript answers={setup} upTo={setupStep} at={thread?.at ?? REPLY_TIME} />
-            ) : isScoutIntro ? (
-              <>
-                <AgentMessage name={scout.name.split(' - ')[0]} avatar={scout.avatar!} actions={<MessageActions speech={plain([...SCOUT_INTRO, ...SCOUT_ASKS, ...SCOUT_CLOSE])} details={`${scout.name.split(' - ')[0]} · ${REPLY_TIME}`} />}>
-                  <div className="flex max-w-[68ch] flex-col gap-[16px] px-0 text-sm/[var(--leading-relaxed)] text-grey-900 @xl/main:px-[16px] @xl/main:pt-[4px]">
-                    {SCOUT_INTRO.map((row, i) => (
-                      <p key={i}>
-                        <RichText parts={row} />
-                      </p>
-                    ))}
-                    <ol className="flex list-decimal flex-col gap-[4px] pl-[22px] marker:text-grey-600">
-                      {SCOUT_ASKS.map((row, i) => (
-                        <li key={i} className="pl-[2px]">
-                          <RichText parts={row} />
-                        </li>
-                      ))}
-                    </ol>
-                    {SCOUT_CLOSE.map((row, i) => (
-                      <p key={i}>
-                        <RichText parts={row} />
-                      </p>
-                    ))}
-                  </div>
-                </AgentMessage>
-
-                <UserMessage text={USER_REPLY} />
-
-                <AgentMessage name={scout.name.split(' - ')[0]} avatar={scout.avatar!} actions={<MessageActions speech={APPROVAL_LEAD} details={`${scout.name.split(' - ')[0]} · ${REPLY_TIME}`} />}>
-                  <p className="text-sm/[var(--leading-relaxed)] text-grey-900 @xl/main:px-[16px]">{APPROVAL_LEAD}</p>
-                  <ul aria-label="Apps Scout is asking to use" className="flex max-w-[706px] flex-col gap-[8px]">
-                    {INTEGRATION_REQUESTS.map((app) => (
-                      <ConnectionCard key={app.id} app={app} decision={decisions[app.id] ?? 'pending'} onDecide={(d) => decide(app.id, d)} />
-                    ))}
-                  </ul>
-                  <p role="status" className={settled.length === INTEGRATION_REQUESTS.length ? "text-xs/[var(--leading-relaxed)] text-grey-600 sm:px-[2px]" : "sr-only"}>
-                    {settled.length === INTEGRATION_REQUESTS.length &&
-                      (connected.length === 0
-                        ? 'No apps connected. Scout will work from what you share in this chat.'
-                        : `${connected.length} of ${INTEGRATION_REQUESTS.length} apps connected${connected.length < INTEGRATION_REQUESTS.length ? '. Scout will work with what it has.' : '. Scout is ready to start.'}`)}
-                  </p>
-                </AgentMessage>
-              </>
-            ) : (
-              turns.length === 0 && !busy && <EmptyChat agent={owner} project={currentProject} />
-            )}
-
-            {turns.map((turn, i) =>
-              turn.from === 'you' ? (
-                <UserMessage key={i} text={turn.text.join('\n\n')} />
-              ) : (
-                <AgentMessage key={i} name={ownerName} avatar={owner.avatar} actions={<MessageActions speech={[...turn.text, ...(turn.list ?? []), turn.close ?? ''].join('. ')} details={`${ownerName} · ${thread?.at ?? REPLY_TIME}`} />}>
-                  <div className="flex max-w-[68ch] flex-col gap-[12px] text-sm/[var(--leading-relaxed)] text-grey-900 @xl/main:px-[16px]">
-                    {turn.text.map((line) => (
-                      <p key={line}>{line}</p>
-                    ))}
-                    {turn.list && (
-                      <ul className="flex list-disc flex-col gap-[4px] pl-[20px] marker:text-grey-500">
-                        {turn.list.map((line) => (
-                          <li key={line}>{line}</li>
-                        ))}
-                      </ul>
-                    )}
-                    {turn.close && <p>{turn.close}</p>}
-                    {turn.open && <OpenAgent agent={agents.find((a) => a.id === turn.open)} onOpen={(a) => a.threads[0] && select(a.threads[0])} />}
-                  </div>
-                </AgentMessage>
-              ),
-            )}
+        {/* The pinned message, under the header: it goes back to the message, or comes off. */}
+        {pinnedId && quotable.get(pinnedId) && (
+          <div className="pointer-events-none absolute inset-x-0 top-[60px] z-20 flex justify-center px-[16px] sm:top-[72px]">
+            <div className="pointer-events-auto flex h-[36px] max-w-[min(100%,560px)] min-w-0 items-center gap-[4px] rounded-[var(--radius-pill)] border border-solid border-rule bg-surface pr-[4px] pl-[12px] text-sm shadow-[var(--shadow-resting)]">
+              <button type="button" onClick={() => jumpTo(`msg-${pinnedId}`, true)} title="Go to the pinned message" className={`flex min-w-0 cursor-pointer items-center gap-[8px] rounded-[var(--radius-pill)] text-grey-900 ${ring}`}>
+                <Pin size={14} strokeWidth={1.6} aria-hidden className="shrink-0 text-grey-600" />
+                <span className="sr-only">Pinned message: </span>
+                <span className="truncate">{quotable.get(pinnedId)!.text}</span>
+              </button>
+              <button type="button" onClick={() => setPinned((p) => ({ ...p, [owner.id]: '' }))} aria-label="Unpin message" title="Unpin" className={`flex size-[28px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-pill)] text-grey-500 transition-colors hover:bg-grey-50 hover:text-grey-950 ${ring}`}>
+                <X size={14} strokeWidth={1.6} aria-hidden />
+              </button>
+            </div>
+          </div>
+        )}
+        <p role="status" className="sr-only">{note}</p>
+        <div ref={scroller} style={youColor} className="min-h-0 flex-1 scroll-pt-[80px] overflow-y-auto [scrollbar-gutter:stable] [scrollbar-width:thin]">
+          <div className={`mx-auto flex w-full max-w-[816px] flex-col gap-[16px] px-[16px] pt-[76px] pb-[40px] sm:pt-[92px] @xl/main:px-[32px] ${onboarding && setupStep === 0 && entries.length <= 2 ? 'min-h-full' : ''}`}>
+            {entries.length === 0 && !busy && <EmptyChat agent={owner} project={currentProject} />}
+            {entries.map((e, i) => conversationEntry(e, entries[i - 1]))}
 
             {/* What it is doing right now, the same line as in the sidebar. */}
             {busy && (
-              <AgentMessage name={ownerName} avatar={owner.avatar}>
-                <div role="status" aria-label={`${ownerName} is working`} className="text-sm/[var(--leading-relaxed)] @xl/main:px-[16px]">
-                  <WorkingLine steps={owner.steps ?? DEFAULT_STEPS} />
+              <AgentMessage name={ownerName}>
+                <div role="status" aria-label={`${ownerName} is working`}>
+                  <WorkingLine key={busyIds.join()} steps={stepsFor[busyIds[0]] ?? owner.steps ?? DEFAULT_STEPS} />
                 </div>
               </AgentMessage>
             )}
@@ -941,23 +1271,25 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
               <SetupQuestion key={setupStep} step={setupStep} answers={setup} picked={setupTools} onPick={setSetupTools} onAnswer={answerSetup} onSkip={goHome} />
             </div>
           )}
-          {onboarding && setupStep === SETUP_DONE && !mine.length && <div className="mb-[20px]"><SetupFinish onTour={goHome} onStart={startCreate} /></div>}
+          {onboarding && setupStep === SETUP_DONE && !setupSaid && <div className="mb-[20px]"><SetupFinish onTour={goHome} onStart={startCreate} /></div>}
           <ChatComposer
-            key={activeId}
-            initial={unsent.get(activeId)}
-            onChange={(text) => unsent.set(activeId, text)}
+            key={owner.id}
+            initial={unsent.get(owner.id)}
+            onChange={(text) => unsent.set(owner.id, text)}
             busy={busy}
-            onStop={() => stop(activeId)}
+            onStop={() => busyIds.forEach(stop)}
+            quote={replying ? <ReplyBar text={replying.text} onClear={() => setReplying(null)} /> : undefined}
+            quoteId={replying?.id}
             recipient={owner.name}
             models={CHAT_MODELS}
             projects={(owner.projects ?? []).map((id) => projects.find((p) => p.id === id)).filter((p): p is Project => !!p)}
             project={currentProject}
-            onProject={thread ? (id) => moveThread(thread.id, id) : undefined}
+            onProject={(id) => setTag((t) => ({ ...t, [owner.id]: id ?? null }))}
             onAssign={() => setAssigning(owner.id)}
             defaultModel={owner.model}
-            placeholder={inSetup ? SETUP_PLACEHOLDER[setupStep] : undefined}
+            placeholder={inSetup ? SETUP_PLACEHOLDER[setupStep] : replying ? 'Reply…' : `Message ${ownerName}`}
             tab={
-              onboarding && (inSetup || !mine.length) ? (
+              onboarding && (inSetup || !setupSaid) ? (
                 <SetupTab
                   step={setupStep}
                   canNext={setupStep < SETUP_DONE && isAnswered(setup, setupStep) && (setupStep < 2 || setupCount(setup) === 3)}
@@ -988,7 +1320,27 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
       >
         {slot && slotAgent && (
           <div className="h-full w-(--panel)">
-            {slot.kind === 'history' ? (
+            {slot.kind === 'index' ? (
+              <ThreadIndex
+                agent={slotAgent}
+                entries={entriesOf(slotAgent)}
+                projects={projects}
+                working={working}
+                done={done}
+                decisions={decisions}
+                onJump={(target) => {
+                  jumpTo(target, true)
+                  /* On a phone the panel fills the screen, so step out of the way of the conversation. */
+                  if (window.innerWidth < 560) setSide(null)
+                }}
+                onOpenProject={openProjectPage}
+                onRename={rename}
+                onMove={moveThread}
+                onCreateProject={createProject}
+                onDelete={remove}
+                onClose={closeHistory}
+              />
+            ) : slot.kind === 'history' ? (
               <ChatHistoryPanel
                 key={historyOpts.n}
                 agent={listed(slotAgent)}

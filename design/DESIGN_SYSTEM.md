@@ -45,7 +45,8 @@ colors:
   chart-2: "#E08A00"
   chart-3: "#B93A1E"
   chart-4: "#6D5BD0"
-  # Agent avatar illustrations only — proposed, pending client sign-off.
+  # Agent avatar illustrations, and your messages in that agent's conversation
+  # — proposed, pending client sign-off.
   avatar-indigo: "#2F5BE0"
   avatar-violet: "#7357F0"
   avatar-plum: "#8E3FB5"
@@ -56,6 +57,9 @@ colors:
   avatar-coral: "#DC4A38"
   avatar-pink: "#CF2F86"
   avatar-ink: "#3D3D3D"
+  # Your message bubble: the agent's avatar colour, deepened 15% toward black.
+  # This is the fallback when an agent has none.
+  you: "#3D3D3D"
 fonts:
   sans: "Poppins"
   display: "HEY JUNE"

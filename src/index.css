@@ -935,6 +935,31 @@ body {
   }
 }
 
+/* A message or task jumped to in a conversation lights up for a moment, so the eye finds it. */
+.jump-flash {
+  border-radius: var(--radius-card);
+  animation: jump-flash 1800ms var(--ease-out-expo);
+}
+
+@keyframes jump-flash {
+  0%,
+  35% {
+    background-color: var(--color-surface-selected);
+    box-shadow: 0 0 0 8px var(--color-surface-selected);
+  }
+  to {
+    background-color: transparent;
+    box-shadow: 0 0 0 8px transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jump-flash {
+    animation-duration: 1ms;
+    background-color: var(--color-surface-selected);
+  }
+}
+
 /* ---------------------------------------------------------------------------
  * Working shimmer — the title of a chat whose agent is working right now (and
  * its agent's name, while the group is folded). A yellow–ink–yellow band

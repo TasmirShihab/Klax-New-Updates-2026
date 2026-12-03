@@ -5,10 +5,32 @@
  * last agent line of each chat matches its `preview` in agentChat.ts, so the
  * sidebar, the history and the chat never disagree.
  */
-export type Turn = { from: 'you' | 'agent'; text: string[]; list?: string[]; /** After the list. */ close?: string; /** An agent this turn offers to open. */ open?: string }
+export type Turn = {
+  from: 'you' | 'agent'
+  text: string[]
+  list?: string[]
+  /** After the list. */
+  close?: string
+  /** An agent this turn offers to open. */
+  open?: string
+  /** Files shared with it, by name. They are listed in the conversation's index. */
+  files?: string[]
+  /** Set when it is said: a sample turn is `<chat>:<n>`, a new one `live-<n>`. */
+  id?: string
+  /** Order across the whole conversation, for turns said since the page opened. */
+  seq?: number
+  /** Time it was said, for turns said since the page opened. */
+  at?: string
+  /** The turn this one answers, shown quoted above it. */
+  replyTo?: string
+  /** Quick answers the agent offers under it; choosing one says it. */
+  choices?: string[]
+}
 
 const you = (...text: string[]): Turn => ({ from: 'you', text })
 const agent = (text: string[], list?: string[], close?: string): Turn => ({ from: 'agent', text, list, close })
+/** The same turn with files shared in it. */
+const withFiles = (turn: Turn, ...files: string[]): Turn => ({ ...turn, files })
 
 export const CONVERSATIONS: Record<string, Turn[]> = {
   /* Buddy */
@@ -26,16 +48,16 @@ export const CONVERSATIONS: Record<string, Turn[]> = {
   general: [you('Hi Scout, are you there?'), agent(['Sure — what would you like help with today?', 'I can look for companies, research one in depth, or draft a message to someone you have in mind.'])],
   leads: [
     you('Find fintech companies in Berlin that could need our product.'),
-    agent(
+    withFiles(agent(
       ['24 companies found. Top 5 ranked by funding stage and hiring signals.'],
       ['Nordstern Pay — Series B, hiring 6 in sales', 'Ledgerlane — Series A, opened a Munich office', 'Kontovia — Series A, new head of partnerships', 'Fairfold — seed, growing fast in SME lending', 'Brückepay — Series B, entering Austria'],
       'Shall I research contacts at these five?',
-    ),
+    ), 'Berlin fintech leads.xlsx', 'Berlin fintech map.png'),
   ],
-  'weekly-23': [agent(['Routine run: 12 new leads added to the prospect sheet.', '7 are in Germany, 3 in Austria and 2 in Switzerland. Four match your ideal customer closely; I marked them in the sheet.'])],
+  'weekly-23': [withFiles(agent(['Routine run: 12 new leads added to the prospect sheet.', '7 are in Germany, 3 in Austria and 2 in Switzerland. Four match your ideal customer closely; I marked them in the sheet.']), 'Prospect sheet.xlsx')],
   nordic: [
     you('Write follow-ups for the Nordic SaaS companies that didn’t answer.'),
-    agent(['Drafted 8 follow-ups. Two prospects replied asking about pricing.'], ['Short and friendly, in your tone', 'Each mentions one thing from their website', 'Ready to send on Tuesday at 9:00'], 'Would you like to answer the two pricing questions yourself?'),
+    withFiles(agent(['Drafted 8 follow-ups. Two prospects replied asking about pricing.'], ['Short and friendly, in your tone', 'Each mentions one thing from their website', 'Ready to send on Tuesday at 9:00'], 'Would you like to answer the two pricing questions yourself?'), 'Nordic follow-ups.docx'),
   ],
   enrich: [
     you('Who visited our website this week?'),
@@ -43,29 +65,29 @@ export const CONVERSATIONS: Record<string, Turn[]> = {
   ],
   competitors: [
     you('Give me a short list of payment competitors and what they do well.'),
-    agent(['Stripe, Adyen and Mollie lead on pricing transparency.'], ['Stripe: clearest documentation', 'Adyen: strongest with large retailers', 'Mollie: simplest to start for small shops']),
+    withFiles(agent(['Stripe, Adyen and Mollie lead on pricing transparency.'], ['Stripe: clearest documentation', 'Adyen: strongest with large retailers', 'Mollie: simplest to start for small shops']), 'Competitor comparison.pdf'),
   ],
   'weekly-16': [agent(['Routine run: 9 new leads added to the prospect sheet.', 'All nine are in Germany. Two were already in your CRM, so I skipped those.'])],
-  events: [you('Can you check who is going to Money20/20?'), agent(['Money20/20 attendee list cross-checked against your target accounts.', '11 people from 8 of your target accounts are going. I added their names and roles to the sheet.'])],
+  events: [withFiles(you('Can you check who is going to Money20/20?'), 'Money20-20 agenda.pdf'), agent(['Money20/20 attendee list cross-checked against your target accounts.', '11 people from 8 of your target accounts are going. I added their names and roles to the sheet.'])],
   kickoff: [
-    you('Summarise what we want from Q3.'),
+    withFiles(you('Summarise what we want from Q3.'), 'Q3 planning board.jpg'),
     agent(['Goal: 40 discovery calls with fintechs in DACH by the end of Q3.'], ['Audience: heads of sales and partnerships', 'Tone: short, helpful, no pressure', 'Limit: 20 new contacts a day']),
   ],
-  'pricing-pdf': [you('Summarise the attached pricing PDF.'), agent(['Three tiers; the enterprise tier adds SSO and an account manager.', 'The middle tier costs about twice the first one and removes the user limit.'])],
+  'pricing-pdf': [withFiles(you('Summarise the attached pricing PDF.'), 'Pricing 2026.pdf'), agent(['Three tiers; the enterprise tier adds SSO and an account manager.', 'The middle tier costs about twice the first one and removes the user limit.'])],
 
   /* Siera */
   partners: [
     you('Please get the 12 new reseller partners through onboarding.'),
-    agent(['I’ve made a checklist for each partner. Nine are on track and three haven’t replied.'], ['Contract signed: 12 of 12', 'Portal access: 10 of 12', 'Training booked: 9 of 12']),
+    withFiles(agent(['I’ve made a checklist for each partner. Nine are on track and three haven’t replied.'], ['Contract signed: 12 of 12', 'Portal access: 10 of 12', 'Training booked: 9 of 12']), 'Partner checklist.xlsx'),
     agent(['Should I include partners who haven’t replied in the last 30 days?', 'I’ll keep checking replies while you decide.']),
   ],
-  'partner-email': [you('Draft a welcome email for new partners.'), agent(['Two versions drafted: a short note and a full onboarding pack.', 'The short note works for partners who already know us. I’d send the full pack to the four new ones.'])],
+  'partner-email': [you('Draft a welcome email for new partners.'), withFiles(agent(['Two versions drafted: a short note and a full onboarding pack.', 'The short note works for partners who already know us. I’d send the full pack to the four new ones.']), 'Partner welcome email.docx')],
 
   /* Invoice chaser */
   november: [you('Which November invoices have been paid?'), agent(['I’m going through the November invoices now.'])],
   overdue: [
     you('Follow up on everything that is more than 14 days overdue.'),
-    agent(['I found 6 invoices and wrote a reminder for each.', 'Four were sent this morning.']),
+    withFiles(agent(['I found 6 invoices and wrote a reminder for each.', 'Four were sent this morning.']), 'Overdue invoices.xlsx'),
     agent(['Paused: the Gmail connection expired.', 'Two reminders are waiting. Reconnect Gmail and I’ll send them.']),
   ],
   'reminders-24': [agent(['Routine run: 3 payment reminders sent.', 'One customer answered that the payment is on its way, so I paused their reminders for 5 days.'])],
@@ -73,7 +95,7 @@ export const CONVERSATIONS: Record<string, Turn[]> = {
   /* Sales manager */
   pipeline: [
     you('How did the pipeline do this week?'),
-    agent(['Pipeline is up 12% week on week; 3 deals moved to negotiation.'], ['New this week: 7 deals', 'Won: 2 deals', 'No activity for 10 days: 4 deals'], 'Shall I remind the owners of the four quiet deals?'),
+    withFiles(agent(['Pipeline is up 12% week on week; 3 deals moved to negotiation.'], ['New this week: 7 deals', 'Won: 2 deals', 'No activity for 10 days: 4 deals'], 'Shall I remind the owners of the four quiet deals?'), 'Pipeline summary.pdf', 'Pipeline by stage.png'),
   ],
   'q3-sequence': [
     you('We need a sequence for the Berlin prospects.'),

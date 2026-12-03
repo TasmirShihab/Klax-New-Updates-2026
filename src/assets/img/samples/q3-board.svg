@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="320" viewBox="0 0 480 320">
+  <!-- Sample image for the prototype: a photo of the Q3 planning board you shared with Scout. -->
+  <rect width="480" height="320" fill="#f4f2ec"/>
+  <rect x="24" y="24" width="432" height="272" rx="8" fill="#ffffff" stroke="#e3e4dc" stroke-width="2"/>
+  <text x="48" y="64" font-family="Poppins, Arial, sans-serif" font-size="18" font-weight="500" fill="#262721">Q3 · DACH fintech</text>
+  <g font-family="Poppins, Arial, sans-serif" font-size="13" fill="#3d3d3d">
+    <rect x="48" y="88" width="120" height="84" rx="4" fill="#f9ff2e"/>
+    <text x="60" y="114">40 discovery</text><text x="60" y="134">calls</text>
+    <rect x="184" y="88" width="120" height="84" rx="4" fill="#d7e8d2"/>
+    <text x="196" y="114">Heads of sales</text><text x="196" y="134">&amp; partnerships</text>
+    <rect x="320" y="88" width="112" height="84" rx="4" fill="#cfe0ee"/>
+    <text x="332" y="114">20 contacts</text><text x="332" y="134">a day</text>
+    <rect x="48" y="188" width="180" height="84" rx="4" fill="#f3dfe9"/>
+    <text x="60" y="214">Short, helpful,</text><text x="60" y="234">no pressure</text>
+  </g>
+  <path d="M260 230 C300 200 340 260 400 220" fill="none" stroke="#7357f0" stroke-width="3" stroke-linecap="round"/>
+  <path d="M392 212 L402 220 L390 226" fill="none" stroke="#7357f0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

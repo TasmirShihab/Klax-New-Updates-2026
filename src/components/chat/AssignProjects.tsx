@@ -73,7 +73,7 @@ export function AssignProjects({
               const others = agents.filter((a) => a.id !== agent.id && a.projects?.includes(p.id)).map((a) => a.name.split(' - ')[0])
               const leaving = !on && chats > 0
               const meta = leaving
-                ? `${chats} ${chats === 1 ? 'chat moves' : 'chats move'} out of this project`
+                ? `${chats} ${chats === 1 ? 'task stays' : 'tasks stay'} there, marked as from a former member`
                 : [chats > 0 && `${chats} ${chats === 1 ? 'chat' : 'chats'}`, others.length > 0 && `Also with ${others.join(', ')}`].filter(Boolean).join(' · ')
               return (
                 <li key={p.id}>

@@ -67,9 +67,10 @@
   --color-chart-4: #6d5bd0;
 
   /* --- Agent avatars ----------------------------------------------------- */
-  /* Illustration colours for the avatar family in lib/agentAvatars.ts; never
-     used for interface. White eyes clear 3:1 on every one. Pending client
-     sign-off. */
+  /* Illustration colours for the avatar family in lib/agentAvatars.ts. White
+     eyes clear 3:1 on every one. The one interface use: your messages in a
+     conversation take that agent's colour (--color-you, below). Pending
+     client sign-off. */
   --color-avatar-indigo: #2f5be0;
   --color-avatar-violet: #7357f0;
   --color-avatar-plum: #8e3fb5;
@@ -80,6 +81,10 @@
   --color-avatar-coral: #dc4a38;
   --color-avatar-pink: #cf2f86;
   --color-avatar-ink: #3d3d3d;
+  /* Your message bubble. A conversation sets it to its agent's avatar colour
+     (Buddy's: --color-buddy-send); this is the fallback. The bubble deepens it
+     15% toward black, so white text clears 4.5:1 on every avatar colour. */
+  --color-you: var(--color-avatar-ink);
 
   /* --- Type ------------------------------------------------------------- */
   /* The client's own type system, from the published Figma text styles:

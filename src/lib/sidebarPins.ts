@@ -24,24 +24,3 @@ export function savePins(pins: string[]) {
     // Storage can be unavailable; the choice then lasts for this visit only.
   }
 }
-
-/** What the sidebar lists under Buddy. */
-export type SidebarView = 'agents' | 'projects'
-
-const VIEW_KEY = 'klax.sidebar-view'
-
-export function loadView(): SidebarView {
-  try {
-    return window.localStorage.getItem(VIEW_KEY) === 'projects' ? 'projects' : 'agents'
-  } catch {
-    return 'agents'
-  }
-}
-
-export function saveView(view: SidebarView) {
-  try {
-    window.localStorage.setItem(VIEW_KEY, view)
-  } catch {
-    // As above: it then lasts for this visit only.
-  }
-}

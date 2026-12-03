@@ -7,9 +7,12 @@ import { ChatComposer } from './ChatComposer'
 import { DoneMark } from './DoneMark'
 import { Face, Faces, shortName } from './AgentFaces'
 import { PickDialog } from './PickDialog'
+import { ItemIcon, Status } from './ThreadIndex'
+import { PillTabs } from '../ui/PillTabs'
 import { WorkingLine } from './WorkingLine'
 import { DEFAULT_STEPS, SKILL_LIBRARY, byRecent, updatedLabel, type ChatAgent, type Project, type Thread } from '../../lib/agentChat'
 import { member } from '../../lib/plans'
+import type { IndexItem } from '../../lib/conversationIndex'
 
 const STROKE = 1.6
 
@@ -27,10 +30,14 @@ type Props = {
   /** Where the page's own actions go in the header. */
   actions: HTMLElement | null
   onSelect: (thread: Thread) => void
+  /** Everything in every agent's conversation; the page keeps what is filed in this project. */
+  feed: IndexItem[]
+  /** Opens the item's conversation at the point it is in. */
+  onJump: (item: IndexItem) => void
   onStart: (text: string) => void
   onNewChat: (agent: ChatAgent) => void
   onUpdate: (patch: Partial<Project>) => void
-  /** Which agents are in the project; leaving takes an agent's conversations out of it. */
+  /** Which agents are in the project. One that leaves keeps its tasks here, marked as from a former member. */
   onMembers: (ids: string[]) => void
   onRenameThread: (id: string, title: string) => void
   /** Takes a conversation out of the project; it stays with its agent. */
@@ -40,14 +47,18 @@ type Props = {
 
 /**
  * A project's page: its name, the box that starts a conversation in it, what it
- * hands its agents (instructions, files, skills) and who they are, then every
- * conversation in it. An agent that is in the project but has not talked here
- * yet is listed after them, so you can see it is already added.
+ * hands its agents (instructions, files, skills) and who they are, then what is
+ * filed in it from every agent's conversation: tasks, files and approvals,
+ * newest first. Each one opens its agent's conversation at that point. A task
+ * is in one project at most; an agent that has left keeps its tasks here,
+ * marked as from a former member. An agent that is in the project but has no
+ * tasks here yet is listed after them, so you can see it is already added.
  */
-export function ProjectPage({ project, agent, onAgent, agents, working, done, models, actions, onSelect, onStart, onNewChat, onUpdate, onMembers, onRenameThread, onMoveOut, onDeleteThread }: Props) {
+export function ProjectPage({ project, agent, onAgent, agents, working, done, models, actions, onSelect, feed, onJump, onStart, onNewChat, onUpdate, onMembers, onRenameThread, onMoveOut, onDeleteThread }: Props) {
   const [renaming, setRenaming] = useState(false)
   const [open, setOpen] = useState<'instructions' | 'files' | 'skills' | 'agents' | null>(null)
   const [only, setOnly] = useState<string | null>(null)
+  const [view, setView] = useState<'all' | IndexItem['kind']>('all')
   const close = () => setOpen(null)
 
   const inProject = (a: ChatAgent) => a.threads.filter((t) => t.project === project.id)
@@ -58,6 +69,11 @@ export function ProjectPage({ project, agent, onAgent, agents, working, done, mo
   const filter = only && (talking.some((a) => a.id === only) || quiet.some((a) => a.id === only)) ? only : null
   const rows = everything.filter((r) => !filter || r.agent.id === filter)
   const quietRows = quiet.filter((a) => !filter || a.id === filter)
+  /** Files and approvals, by task; the newest in a task first. */
+  const under = (id: string) => feed.filter((i) => i.thread.id === id && i.kind !== 'tasks').reverse()
+  const flat = (kind: IndexItem['kind']) => rows.flatMap((r) => under(r.thread.id).filter((i) => i.kind === kind))
+  const counts = { tasks: rows.length, files: flat('files').length, approvals: flat('approvals').length }
+  const former = (a: ChatAgent) => !a.projects?.includes(project.id)
   const files = project.fileNames ?? []
   const skills = project.skills ?? []
   const chooser = members.length ? members : [agent]
@@ -164,20 +180,20 @@ export function ProjectPage({ project, agent, onAgent, agents, working, done, mo
             <Card title="Agents" action={<Plus size={16} strokeWidth={STROKE} aria-hidden />} onClick={() => setOpen('agents')} icon={members.length > 0 && <Faces agents={members} size={18} />} line={members.length ? members.map(shortName).join(', ') : 'Add the agents that work on this.'} foot={`${members.length} ${members.length === 1 ? 'agent' : 'agents'}${quiet.length ? ` · ${quiet.length} with no conversations yet` : ''}`} />
           </ul>
 
-          <section aria-labelledby="project-conversations" className="mt-[32px]">
+          <section aria-labelledby="project-feed" className="mt-[32px]">
             <div className="flex h-[32px] items-center justify-between gap-[8px]">
-              <h2 id="project-conversations" className="text-sm font-medium text-grey-950">
-                Conversations <span className="figures font-normal text-grey-500">{everything.length}</span>
+              <h2 id="project-feed" className="text-sm font-medium text-grey-950">
+                In this project <span className="figures font-normal text-grey-500">{everything.length}</span>
               </h2>
               {talking.length + quiet.length > 1 && (
                 <MenuButton
-                  label="Show conversations with"
+                  label="Show work from"
                   title="Filter by agent"
                   buttonClass="-mr-[8px] flex h-[32px] cursor-pointer items-center gap-[4px] rounded-[var(--radius-xs)] px-[8px] text-sm text-grey-600 transition-colors hover:bg-grey-50 hover:text-grey-950"
                   menuClass="top-[calc(100%+4px)] right-0"
                   items={[
                     { label: 'All agents', selected: !filter, onSelect: () => setOnly(null) },
-                    ...[...talking, ...quiet].map((a) => ({ label: shortName(a), icon: <Face agent={a} size={20} />, selected: filter === a.id, onSelect: () => setOnly(a.id) })),
+                    ...[...talking, ...quiet].map((a) => ({ label: former(a) ? `${shortName(a)} (former member)` : shortName(a), icon: <Face agent={a} size={20} />, selected: filter === a.id, onSelect: () => setOnly(a.id) })),
                   ]}
                 >
                   {filter ? shortName(agents.find((a) => a.id === filter)!) : 'All agents'}
@@ -185,25 +201,85 @@ export function ProjectPage({ project, agent, onAgent, agents, working, done, mo
                 </MenuButton>
               )}
             </div>
-            <ul className="mt-[4px]">
-              {rows.map(({ thread, agent: a }) => (
-                <Row key={thread.id} thread={thread} agent={a} busy={working.includes(thread.id)} ready={done.includes(thread.id)} onOpen={() => onSelect(thread)} onRename={(t) => onRenameThread(thread.id, t)} onMoveOut={() => onMoveOut(thread.id)} onDelete={() => onDeleteThread(thread.id)} />
-              ))}
-              {quietRows.map((a) => (
-                <li key={a.id} className="border-b border-solid border-rule">
-                  <button type="button" onClick={() => onNewChat(a)} title={`Start a conversation with ${shortName(a)}`} className={`group/quiet flex h-[60px] w-full min-w-0 cursor-pointer items-center gap-[12px] rounded-[var(--radius-xs)] px-[4px] text-left ${ring}`}>
-                    <Face agent={a} className="opacity-60" />
-                    <span className="min-w-0 flex-1 truncate text-sm text-grey-600">
-                      {shortName(a)} <span className="text-grey-500">is added · no conversations yet</span>
-                    </span>
-                    <span className="shrink-0 text-xs text-grey-600 group-hover/quiet:text-grey-950 group-hover/quiet:underline">Start one</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-            {rows.length + quietRows.length === 0 && (
-              <p className="py-[24px] text-center text-sm/[var(--leading-relaxed)] text-grey-500">No conversations yet. Start one above{members.length ? '' : ', or add agents first'}.</p>
-            )}
+            <div className="mt-[8px] flex">
+              <PillTabs
+                label="Show"
+                idPrefix="project-feed"
+                panelId="project-feed-list"
+                value={view}
+                onChange={setView}
+                tabs={[
+                  { id: 'all', label: 'All' },
+                  { id: 'tasks', label: 'Tasks', count: counts.tasks },
+                  { id: 'files', label: 'Files', count: counts.files },
+                  { id: 'approvals', label: 'Approvals', count: counts.approvals },
+                ]}
+              />
+            </div>
+            <div id="project-feed-list" role="tabpanel" aria-labelledby={`project-feed-${view}`}>
+              {view === 'all' || view === 'tasks' ? (
+                <>
+                  <ul className="mt-[4px]">
+                    {rows.map(({ thread, agent: a }) => (
+                      <Row key={thread.id} thread={thread} agent={a} former={former(a)} busy={working.includes(thread.id)} ready={done.includes(thread.id)} onOpen={() => onSelect(thread)} onRename={(t) => onRenameThread(thread.id, t)} onMoveOut={() => onMoveOut(thread.id)} onDelete={() => onDeleteThread(thread.id)}>
+                        {view === 'all' && under(thread.id).length > 0 && (
+                          <ul aria-label={`Shared in ${thread.title}`} className="flex flex-wrap gap-[6px] pb-[12px] pl-[40px]">
+                            {under(thread.id).map((item) => (
+                              <li key={item.key} className="min-w-0">
+                                <button type="button" onClick={() => onJump(item)} title={`Go to ${item.title} in the conversation`} className={`flex h-[28px] max-w-[260px] cursor-pointer items-center gap-[6px] rounded-[var(--radius-pill)] border border-solid border-rule bg-surface px-[10px] text-xs text-grey-900 transition-colors hover:border-rule-strong hover:text-grey-950 ${ring}`}>
+                                  <span className="shrink-0 text-grey-600">
+                                    <ItemIcon item={item} size={13} />
+                                  </span>
+                                  <span className="truncate">{item.title}</span>
+                                  {item.kind === 'approvals' && <span className="shrink-0 text-grey-500">· {item.status === 'approved' ? 'Approved' : item.status === 'declined' ? 'Declined' : 'Waiting'}</span>}
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </Row>
+                    ))}
+                    {quietRows.map((a) => (
+                      <li key={a.id} className="border-b border-solid border-rule">
+                        <button type="button" onClick={() => onNewChat(a)} title={`Start a task with ${shortName(a)}`} className={`group/quiet flex h-[60px] w-full min-w-0 cursor-pointer items-center gap-[12px] rounded-[var(--radius-xs)] px-[4px] text-left ${ring}`}>
+                          <Face agent={a} className="opacity-60" />
+                          <span className="min-w-0 flex-1 truncate text-sm text-grey-600">
+                            {shortName(a)} <span className="text-grey-500">is added · no tasks here yet</span>
+                          </span>
+                          <span className="shrink-0 text-xs text-grey-600 group-hover/quiet:text-grey-950 group-hover/quiet:underline">Start one</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  {rows.length + quietRows.length === 0 && (
+                    <p className="py-[24px] text-center text-sm/[var(--leading-relaxed)] text-grey-500">Nothing here yet. Start a task above{members.length ? '' : ', or add agents first'}.</p>
+                  )}
+                </>
+              ) : (
+                <>
+                  <ul className="mt-[4px]">
+                    {flat(view).map((item) => (
+                      <li key={item.key} className="border-b border-solid border-rule">
+                        <button type="button" onClick={() => onJump(item)} className={`flex h-[60px] w-full min-w-0 cursor-pointer items-center gap-[12px] rounded-[var(--radius-xs)] px-[4px] text-left transition-colors hover:bg-grey-50 ${ring}`}>
+                          <span className="flex size-[24px] shrink-0 items-center justify-center text-grey-600">
+                            <ItemIcon item={item} />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm/[var(--leading-snug)] text-grey-950">{item.title}</span>
+                            <span className="block truncate text-xs/[var(--leading-snug)] text-grey-500">
+                              {shortName(item.agent)}
+                              {former(item.agent) && ' (former member)'} · {item.kind === 'approvals' ? item.meta : item.thread.title}
+                            </span>
+                          </span>
+                          {item.kind === 'approvals' ? <Status status={item.status} /> : <Face agent={item.agent} size={20} />}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  {flat(view).length === 0 && <p className="py-[24px] text-center text-sm/[var(--leading-relaxed)] text-grey-500">{view === 'files' ? 'No files shared in this project yet.' : 'No approvals in this project.'}</p>}
+                </>
+              )}
+            </div>
           </section>
         </div>
       </div>
@@ -227,10 +303,10 @@ export function ProjectPage({ project, agent, onAgent, agents, working, done, mo
       {open === 'agents' && (
         <PickDialog
           title="Agents"
-          subtitle={`Who works in ${project.name}. Their conversations here are in their own chats too.`}
+          subtitle={`Who works in ${project.name}. Their tasks here are in their own conversations too.`}
           items={agents.map((a) => {
             const n = inProject(a).length
-            return { id: a.id, label: shortName(a), icon: <Face agent={a} size={28} />, meta: n ? `${n} ${n === 1 ? 'conversation' : 'conversations'} here` : a.projects?.includes(project.id) ? 'Added · no conversations yet' : a.about, leaving: n ? `${n} ${n === 1 ? 'conversation moves' : 'conversations move'} out of this project` : undefined }
+            return { id: a.id, label: shortName(a), icon: <Face agent={a} size={28} />, meta: n ? `${n} ${n === 1 ? 'task' : 'tasks'} here${a.projects?.includes(project.id) ? '' : ' · former member'}` : a.projects?.includes(project.id) ? 'Added · no tasks yet' : a.about, leaving: n ? `${n} ${n === 1 ? 'task stays' : 'tasks stay'} here, marked as from a former member` : undefined }
           })}
           value={members.map((a) => a.id)}
           onClose={close}
@@ -264,8 +340,8 @@ function Card({ title, action, icon, line, more, foot, onClick }: { title: strin
   )
 }
 
-/** A conversation in the project: who with, its name, and how it stands. */
-function Row({ thread: t, agent, busy, ready, onOpen, onRename, onMoveOut, onDelete }: { thread: Thread; agent: ChatAgent; busy: boolean; ready: boolean; onOpen: () => void; onRename: (title: string) => void; onMoveOut: () => void; onDelete: () => void }) {
+/** A task in the project: who with, its name, and how it stands. What it shared comes under it. */
+function Row({ thread: t, agent, former, busy, ready, onOpen, onRename, onMoveOut, onDelete, children }: { thread: Thread; agent: ChatAgent; former: boolean; busy: boolean; ready: boolean; onOpen: () => void; onRename: (title: string) => void; onMoveOut: () => void; onDelete: () => void; children?: ReactNode }) {
   const [editing, setEditing] = useState(false)
   function commit(value: string) {
     const next = value.trim()
@@ -296,6 +372,7 @@ function Row({ thread: t, agent, busy, ready, onOpen, onRename, onMoveOut, onDel
         <Face agent={agent} />
         <span className="min-w-0 flex-1 truncate text-sm text-grey-950">
           {t.title}
+          {former && <span className="text-grey-500"> · {shortName(agent)}, former member</span>}
           {ready && <span className="sr-only">, done</span>}
         </span>
         <span className="flex shrink-0 items-center gap-[8px] text-xs text-grey-500 group-focus-within/row:invisible group-hover/row:invisible [@media(hover:none)]:visible!">
@@ -331,6 +408,7 @@ function Row({ thread: t, agent, busy, ready, onOpen, onRename, onMoveOut, onDel
           <Ellipsis size={16} strokeWidth={STROKE} aria-hidden />
         </MenuButton>
       </div>
+      {children}
     </li>
   )
 }
