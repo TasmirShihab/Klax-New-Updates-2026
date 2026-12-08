@@ -75,6 +75,8 @@ type Props = {
   working: string[]
   /** Threads whose agent has finished since you last looked at them. */
   done: string[]
+  /** Threads where the agent waits for your approval or answer. */
+  waiting: string[]
   onSelect: (thread: Thread, agent: ChatAgent) => void
   onRename: (threadId: string, title: string) => void
   onDelete: (threadId: string) => void
@@ -132,7 +134,7 @@ type Props = {
  * with it. Same weights as the admin settings list — Medium for the names you
  * choose between, Regular for everything under them.
  */
-export function ChatSidebar({ buddy, agents, activeId, working, done, onSelect, onRename, onDelete, onNewChat, onHome, onProjects, browsing, workHidden, here, workReady, onWorkHidden, pins, onPins, onCreateAgent, pinnedAgents, onPinAgent, onDeleteAgent, projects, onRenameProject, onRemoveProject, onSearchChats, onOpenSearch, page, onOpenProject, onSettings, bell, onClose, onCollapse }: Props) {
+export function ChatSidebar({ buddy, agents, activeId, working, done, waiting, onSelect, onRename, onDelete, onNewChat, onHome, onProjects, browsing, workHidden, here, workReady, onWorkHidden, pins, onPins, onCreateAgent, pinnedAgents, onPinAgent, onDeleteAgent, projects, onRenameProject, onRemoveProject, onSearchChats, onOpenSearch, page, onOpenProject, onSettings, bell, onClose, onCollapse }: Props) {
   const [query, setQuery] = useState('')
   const [searching, setSearching] = useState(false)
   const searchRow = useRef<HTMLButtonElement>(null)
@@ -158,7 +160,12 @@ export function ChatSidebar({ buddy, agents, activeId, working, done, onSelect, 
   )
 
   const pinRank = (a: ChatAgent) => (pinnedAgents.includes(a.id) ? pinnedAgents.indexOf(a.id) : pinnedAgents.length)
-  const visible = agents.filter((a) => !needle || a.name.toLowerCase().includes(needle)).sort((a, b) => pinRank(a) - pinRank(b))
+  /** The list's order says what each agent needs: waiting for you, then working, then finished and not yet opened, then idle. */
+  const stateRank = (a: ChatAgent) => {
+    const has = (ids: string[]) => a.threads.some((t) => ids.includes(t.id))
+    return has(waiting) ? 0 : has(working) ? 1 : has(done) ? 2 : 3
+  }
+  const visible = agents.filter((a) => !needle || a.name.toLowerCase().includes(needle)).sort((a, b) => stateRank(a) - stateRank(b) || pinRank(a) - pinRank(b))
   const showBuddy = !needle || buddy.name.toLowerCase().includes(needle)
   const isOpen = (id: string) => !!needle || !!open[id]
   /** One row of the list; Buddy's is the same as any agent's. */
@@ -178,9 +185,9 @@ export function ChatSidebar({ buddy, agents, activeId, working, done, onSelect, 
             }
       }
       onMain={() => {
-        /* What it has just finished, or else your latest chat (not a run it started by itself), opens. */
+        /* What it waits on you for, or what it has just finished, or else your latest chat (not a run it started by itself), opens. */
         const recent = [...agent.threads].sort(byRecent)
-        const latest = recent.find((t) => done.includes(t.id)) ?? recent.find((t) => !t.routine) ?? recent[0]
+        const latest = recent.find((t) => waiting.includes(t.id)) ?? recent.find((t) => done.includes(t.id)) ?? recent.find((t) => !t.routine) ?? recent[0]
         if (latest) onSelect(latest, agent)
         else onNewChat(agent)
       }}
@@ -195,6 +202,7 @@ export function ChatSidebar({ buddy, agents, activeId, working, done, onSelect, 
       activeId={activeId}
       working={working}
       done={done}
+      waiting={waiting}
       onSelect={onSelect}
       onRename={onRename}
       onDelete={onDelete}
@@ -252,9 +260,11 @@ export function ChatSidebar({ buddy, agents, activeId, working, done, onSelect, 
 
       {/* The three things you reach for: one plain row each, icon then label, in line with the list below. */}
       <div className="flex shrink-0 flex-col gap-[2px] px-[12px] pt-[4px]">
-        <button type="button" onClick={onCreateAgent} title="Create agent" className={`${topRow} ${ring}`}>
-          <TopRow icon={Plus}>Create agent</TopRow>
-        </button>
+        {SHOW_CREATE_AGENT && (
+          <button type="button" onClick={onCreateAgent} title="Create agent" className={`${topRow} ${ring}`}>
+            <TopRow icon={Plus}>Create agent</TopRow>
+          </button>
+        )}
 
         {/* Search turns into its own field where it stands; leaving it empty puts the row back. */}
         {searching ? (
@@ -331,7 +341,7 @@ export function ChatSidebar({ buddy, agents, activeId, working, done, onSelect, 
         {showBuddy && (
           <>
             {group(buddy)}
-            {SHOW_BUDDY_CHATS && <Threads agent={buddy} done={done} threads={filter(buddy)} open activeId={activeId} working={working} onSelect={onSelect} onRename={onRename} onDelete={onDelete} />}
+            {SHOW_BUDDY_CHATS && <Threads agent={buddy} done={done} waiting={waiting} threads={filter(buddy)} open activeId={activeId} working={working} onSelect={onSelect} onRename={onRename} onDelete={onDelete} />}
           </>
         )}
 
@@ -376,7 +386,7 @@ export function ChatSidebar({ buddy, agents, activeId, working, done, onSelect, 
 
       {editing && <EditSidebar places={places} pins={pins} onChange={onPins} onClose={() => setEditing(false)} />}
 
-      <WorkStack items={work} hidden={workHidden} here={here} fly={!onClose} onHidden={onWorkHidden} onOpen={onSelect} />
+      {SHOW_WORK_STACK && <WorkStack items={work} hidden={workHidden} here={here} fly={!onClose} onHidden={onWorkHidden} onOpen={onSelect} />}
 
       {accountOpen && <div aria-hidden className="absolute inset-0 z-20 bg-grey-950/25 transition-opacity" />}
       <div className={`relative shrink-0 border-t border-solid border-rule bg-surface px-[12px] py-[12px] ${accountOpen ? 'z-30' : ''}`}>
@@ -467,6 +477,19 @@ function Account({ onSettings, onOpenChange }: { onSettings: (section: SettingsS
  */
 const SHOW_PROJECTS = false
 
+/**
+ * The Create agent row. Hidden: Buddy creates and updates agents, as the chief
+ * of staff for all of them. Set to true to bring the row back.
+ */
+const SHOW_CREATE_AGENT = false
+
+/**
+ * The "2 working · 1 done" stack above the account. Hidden: the order of the
+ * agent list says the same (waiting for you, working, done, idle). Set to true
+ * to bring it back.
+ */
+const SHOW_WORK_STACK = false
+
 /** Buddy's chats listed under it. Hidden: Buddy is one row like any agent, and its chats are in the history. */
 const SHOW_BUDDY_CHATS = false
 
@@ -480,8 +503,10 @@ const SHOW_BUDDY_CHATS = false
  */
 type AgentOptions = { pinned: boolean; onPin: () => void; onDelete: () => void }
 
-function AgentRow({ agent, working, done, active, onMain, options }: { agent: ChatAgent; working: string[]; done: string[]; active: boolean; onMain: () => void; /** Pin and delete, behind the three dots. */ options?: AgentOptions }) {
-  const busy = agent.threads.some((t) => working.includes(t.id))
+function AgentRow({ agent, working, done, waiting, active, onMain, options }: { agent: ChatAgent; working: string[]; done: string[]; waiting: string[]; active: boolean; onMain: () => void; /** Pin and delete, behind the three dots. */ options?: AgentOptions }) {
+  /** What it is waiting on you for; that is what its row says, ahead of any work. */
+  const asks = [...agent.threads].sort(byRecent).find((t) => waiting.includes(t.id))
+  const busy = !asks && agent.threads.some((t) => working.includes(t.id))
   /** Something it finished that you haven't opened yet. */
   const ready = agent.threads.some((t) => done.includes(t.id))
   const recent = [...agent.threads].sort(byRecent)
@@ -508,10 +533,10 @@ function AgentRow({ agent, working, done, active, onMain, options }: { agent: Ch
                 <span className="sr-only">, pinned</span>
               </>
             )}
-            {busy ? <span className="sr-only">, working</span> : ready && <span className="sr-only">, done</span>}
+            {asks ? <span className="sr-only">, needs you</span> : busy ? <span className="sr-only">, working</span> : ready && <span className="sr-only">, done</span>}
           </span>
           <span aria-hidden={busy || undefined} className="block min-w-0 text-xs/[var(--leading-snug)] text-grey-600">
-            {busy ? <WorkingLine steps={agent.steps ?? DEFAULT_STEPS} /> : <span className={`block truncate ${ready ? 'font-medium text-grey-950' : ''}`}>{last?.preview ?? 'No chats yet'}</span>}
+            {busy ? <WorkingLine steps={agent.steps ?? DEFAULT_STEPS} /> : <span className={`block truncate ${asks || ready ? 'font-medium text-grey-950' : ''}`}>{(asks ?? last)?.preview ?? 'No chats yet'}</span>}
           </span>
         </span>
       </button>
@@ -541,6 +566,7 @@ function AgentRow({ agent, working, done, active, onMain, options }: { agent: Ch
 type GroupProps = {
   agent: ChatAgent
   done: string[]
+  waiting: string[]
   threads: Thread[]
   open: boolean
   activeId: string
@@ -579,7 +605,7 @@ function AgentGroup({ onMain, options, ...props }: GroupProps & TreeProps & { on
   const { agent, page, activeId, working } = props
   return (
     <div>
-      <AgentRow agent={agent} working={working} done={props.done} active={page ? !page.all && page.agentId === agent.id : agent.threads.some((t) => t.id === activeId)} onMain={onMain} options={options} />
+      <AgentRow agent={agent} working={working} done={props.done} waiting={props.waiting} active={page ? !page.all && page.agentId === agent.id : agent.threads.some((t) => t.id === activeId)} onMain={onMain} options={options} />
       {SHOW_PROJECTS && <AgentTree {...props} />}
     </div>
   )

@@ -79,8 +79,8 @@ const GREET_MS = 1200
 const WIDE = '(min-width: 1024px)'
 /** When Invoice chaser, who starts mid-task, is done. */
 const FIRST_DONE_MS = 15000
-/** Siera's two chats, which show the working state and never finish. */
-const ENDLESS = ['partners', 'partner-email']
+/** Chats that show the working state and never finish: Siera's two and Social media's posts. */
+const ENDLESS = ['partners', 'partner-email', 'linkedin-posts']
 /** What Create agent puts in the home page's box. */
 const CREATE_PROMPT = 'Create a new agent for me'
 /** How long an agent takes to answer a reaction. */
@@ -470,7 +470,7 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
   }
   /* Chats an agent has finished in that you haven't seen since: marked in the
      sidebar and the chat lists until you open them. */
-  const [done, setDone] = useState<string[]>([])
+  const [done, setDone] = useState<string[]>(['shortlist'])
   const seen = (id: string) => setDone((d) => (d.includes(id) ? d.filter((x) => x !== id) : d))
   /** The agent whose conversation is in front of you now, for work that ends later; none on a project's page or in a hidden tab. */
   const inView = useRef<string | null>(null)
@@ -555,7 +555,7 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
     setTag(({ [owner.id]: _done, ...rest }) => rest)
     say(id, { from: 'you', text: [text], replyTo: quote })
     /* The task (and its project) moves to the top of every most-recent-first list. A new one is named after its first message. */
-    bump(id, (t) => ({ ...t, title: t.title === 'New chat' ? shorten(text) : t.title, preview: `You: ${text}` }))
+    bump(id, (t) => ({ ...t, title: t.title === 'New chat' ? shorten(text) : t.title, preview: `You: ${text}`, waiting: undefined }))
     jumpTo('end', true)
     if (owner.id === 'buddy' && create(id, text)) return
     work(id, owner.id)
@@ -642,6 +642,8 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
 
   const settled = INTEGRATION_REQUESTS.filter((a) => ['connected', 'rejected'].includes(decisions[a.id] ?? 'pending'))
   const connected = INTEGRATION_REQUESTS.filter((a) => decisions[a.id] === 'connected')
+  /** Chats where an agent waits for your approval or answer: Scout's until every app is decided, and any marked so. */
+  const waiting = [...(settled.length < INTEGRATION_REQUESTS.length ? ['outreach'] : []), ...agents.flatMap((a) => a.threads.filter((t) => t.waiting).map((t) => t.id))]
 
   /* On a laptop the sidebar is pinned and can fold away; below lg it is a drawer. */
   const [collapsed, setCollapsed] = useState(false)
@@ -676,7 +678,7 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
   }
 
   const sidebar = (onClose?: () => void) => (
-    <ChatSidebar onCollapse={onClose ? undefined : () => setCollapsed(true)} buddy={listed(buddy)} agents={agents.map(listed)} activeId={home || browsing ? '' : activeId} working={working} done={done} onSelect={select} onRename={rename} onDelete={remove} onNewChat={(agent, project) => newChat(agent.id, project)} onHome={goHome} onProjects={openProjects} browsing={browsing} workHidden={workHidden} here={onClose ? !wide && drawer : wide && !collapsed} workReady={workReady} onWorkHidden={setWorkHidden} pins={pins} onPins={changePins} onCreateAgent={startCreate} pinnedAgents={pinnedAgents} onPinAgent={pinAgent} onDeleteAgent={deleteAgent} projects={projects} onRenameProject={renameProject} onRemoveProject={(agent, id) => removeProject(agent.id, id)} page={page ?? undefined} onOpenProject={(agent, projectId, forAll) => {
+    <ChatSidebar onCollapse={onClose ? undefined : () => setCollapsed(true)} buddy={listed(buddy)} agents={agents.map(listed)} activeId={home || browsing ? '' : activeId} working={working} done={done} waiting={waiting} onSelect={select} onRename={rename} onDelete={remove} onNewChat={(agent, project) => newChat(agent.id, project)} onHome={goHome} onProjects={openProjects} browsing={browsing} workHidden={workHidden} here={onClose ? !wide && drawer : wide && !collapsed} workReady={workReady} onWorkHidden={setWorkHidden} pins={pins} onPins={changePins} onCreateAgent={startCreate} pinnedAgents={pinnedAgents} onPinAgent={pinAgent} onDeleteAgent={deleteAgent} projects={projects} onRenameProject={renameProject} onRemoveProject={(agent, id) => removeProject(agent.id, id)} page={page ?? undefined} onOpenProject={(agent, projectId, forAll) => {
       setPage({ agentId: agent.id, projectId, all: forAll })
       setHome(false)
       setDrawer(false)

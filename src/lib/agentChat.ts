@@ -11,7 +11,7 @@ import linkedinLogo from '../assets/img/brands/linkedin.svg'
 import gmailLogo from '../assets/img/brands/gmail.png'
 import excelLogo from '../assets/img/brands/excel.png'
 import { initialModels } from './models'
-import type { AvatarLook } from './agentAvatars'
+import { avatarSrc, type AvatarLook } from './agentAvatars'
 
 /**
  * A chat. `project` files it under one of its agent's projects; without it the
@@ -19,7 +19,7 @@ import type { AvatarLook } from './agentAvatars'
  * today) and drives every "most recent first" order; `at` is how that time is
  * shown. `routine` marks chats a scheduled routine started on its own.
  */
-export type Thread = { id: string; title: string; project?: string; age?: number; at?: string; preview?: string; routine?: boolean; /** Never listed anywhere, and gone once you leave it. */ incognito?: boolean }
+export type Thread = { id: string; title: string; project?: string; age?: number; at?: string; preview?: string; routine?: boolean; /** Never listed anywhere, and gone once you leave it. */ incognito?: boolean; /** The agent is waiting for your approval or answer here; what you say next settles it. */ waiting?: boolean }
 
 /**
  * A workspace project. Anyone can create one; any number of agents can be
@@ -150,7 +150,7 @@ export const CHAT_AGENTS: ChatAgent[] = [
     avatar: invoiceAvatar,
     threads: [
       { id: 'november', title: 'Check November payments', age: 0, at: '11:20', preview: 'I’m going through the November invoices now.' },
-      { id: 'overdue', title: 'Follow up on overdue invoices', age: 0, at: '09:40', preview: 'Paused: the Gmail connection expired.' },
+      { id: 'overdue', title: 'Follow up on overdue invoices', age: 0, at: '09:40', preview: 'Paused: the Gmail connection expired. Reconnect it so I can carry on?', waiting: true },
       { id: 'reminders-24', title: 'Daily payment reminders · 24 Nov', routine: true, age: 1, at: 'Yesterday', preview: 'Routine run: 3 payment reminders sent.' },
     ],
   },
@@ -169,6 +169,64 @@ export const CHAT_AGENTS: ChatAgent[] = [
       { id: 'pipeline', title: 'Weekly pipeline review', age: 1, at: 'Yesterday', preview: 'Pipeline is up 12% week on week; 3 deals moved to negotiation.' },
       { id: 'q3-sequence', title: 'Q3 follow-up sequence', project: 'q3', age: 5, at: 'Fri', preview: 'A four-step sequence for prospects Scout found in Berlin.' },
     ],
+  },
+  /* Sample agents, one or two in each state the list orders by: waiting for
+     you, working, finished and not yet opened, and idle. */
+  {
+    id: 'contracts',
+    look: { shape: 'shield', color: 'teal' },
+    avatar: avatarSrc({ shape: 'shield', color: 'teal' }),
+    about: 'Reviews contracts and NDAs before they go out.',
+    visibility: 'Only me',
+    skills: [skill('summarise'), skill('extract')],
+    name: 'Contract reviewer',
+    threads: [
+      { id: 'nda-acme', title: 'NDA for Acme GmbH', age: 0, at: '10:40', preview: 'The NDA for Acme is ready. Approve it and I’ll send it to their legal team.', waiting: true },
+      { id: 'msa-review', title: 'Review the reseller MSA', project: 'partners', age: 6, at: 'Thu', preview: 'Two clauses differ from your standard terms; both are marked.' },
+    ],
+  },
+  {
+    id: 'social',
+    steps: ['Reading the case study', 'Drafting posts', 'Checking your tone'],
+    look: { shape: 'bulb', color: 'amber' },
+    avatar: avatarSrc({ shape: 'bulb', color: 'amber' }),
+    about: 'Plans and drafts posts for LinkedIn.',
+    visibility: 'Workspace',
+    routines: [{ id: 'r-posts', name: 'Weekly post plan', every: 'Weekly', day: 'Mon', time: '08:00', on: true }],
+    name: 'Social media',
+    threads: [{ id: 'linkedin-posts', title: 'LinkedIn posts for next week', age: 0, at: '11:05', preview: 'Drafting five posts from the Q3 case study.' }],
+  },
+  {
+    id: 'recruiter',
+    look: { shape: 'sprout', color: 'coral' },
+    avatar: avatarSrc({ shape: 'sprout', color: 'coral' }),
+    about: 'Screens applicants and keeps the shortlist up to date.',
+    visibility: 'Only me',
+    skills: [skill('summarise')],
+    name: 'Recruiter',
+    threads: [
+      { id: 'shortlist', title: 'Shortlist for the designer role', age: 0, at: '08:55', preview: 'Shortlist ready: 6 candidates, ranked by portfolio fit.' },
+      { id: 'job-post', title: 'Job post for a product designer', age: 4, at: 'Sat', preview: 'Posted on LinkedIn and the careers page.' },
+    ],
+  },
+  {
+    id: 'notes',
+    look: { shape: 'cloud', color: 'plum' },
+    avatar: avatarSrc({ shape: 'cloud', color: 'plum' }),
+    about: 'Writes up meetings and sends the action items.',
+    visibility: 'Workspace',
+    skills: [skill('summarise')],
+    name: 'Meeting notes',
+    threads: [{ id: 'standup', title: 'Monday stand-up notes', age: 2, at: 'Mon', preview: 'Notes and 4 action items sent to the team.' }],
+  },
+  {
+    id: 'support',
+    look: { shape: 'gear', color: 'indigo' },
+    avatar: avatarSrc({ shape: 'gear', color: 'indigo' }),
+    about: 'Sorts incoming support tickets and escalates the urgent ones.',
+    visibility: 'Workspace',
+    name: 'Support triage',
+    threads: [{ id: 'weekend-tickets', title: 'Tickets from the weekend', age: 3, at: 'Sun', preview: '14 tickets sorted; 2 escalated to engineering.' }],
   },
 ]
 

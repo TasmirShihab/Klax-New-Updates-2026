@@ -101,6 +101,32 @@ export const CONVERSATIONS: Record<string, Turn[]> = {
     you('We need a sequence for the Berlin prospects.'),
     agent(['A four-step sequence for prospects Scout found in Berlin.'], ['Day 1: short introduction', 'Day 4: one customer example', 'Day 9: offer a 15-minute call', 'Day 16: friendly last note']),
   ],
+
+  /* Contract reviewer */
+  'nda-acme': [
+    you('Prepare an NDA for Acme GmbH from our standard template.'),
+    withFiles(agent(['The NDA for Acme is ready. Approve it and I’ll send it to their legal team.'], ['Term: 2 years', 'Governing law: Germany', 'Mutual, so it covers both sides'], 'Nothing goes out until you approve it.'), 'NDA Acme GmbH.docx'),
+  ],
+  'msa-review': [
+    withFiles(you('Check the reseller MSA against our standard terms.'), 'Reseller MSA.pdf'),
+    agent(['Two clauses differ from your standard terms; both are marked.'], ['Liability cap is 6 months of fees, not 12', 'Notice period is 30 days, not 60']),
+  ],
+
+  /* Social media */
+  'linkedin-posts': [you('Draft next week’s LinkedIn posts from the Q3 case study.'), agent(['Drafting five posts from the Q3 case study.', 'I’ll keep each one under 150 words and end with a question.'])],
+
+  /* Recruiter */
+  shortlist: [
+    you('Shortlist the best applicants for the product designer role.'),
+    withFiles(agent(['Shortlist ready: 6 candidates, ranked by portfolio fit.'], ['3 with fintech experience', '2 who have led a design system', '1 career changer with a strong case study'], 'Shall I invite the top three to a first call?'), 'Designer shortlist.xlsx'),
+  ],
+  'job-post': [you('Post the product designer role.'), agent(['Posted on LinkedIn and the careers page.', '42 people have viewed it so far.'])],
+
+  /* Meeting notes */
+  standup: [you('Write up Monday’s stand-up.'), withFiles(agent(['Notes and 4 action items sent to the team.'], ['Ship the onboarding fix by Wednesday', 'Book the partner training', 'Review Q3 numbers on Friday', 'Hire a second designer']), 'Stand-up notes 1 Dec.docx')],
+
+  /* Support triage */
+  'weekend-tickets': [you('Sort the tickets that came in over the weekend.'), agent(['14 tickets sorted; 2 escalated to engineering.'], ['Login problems: 5', 'Billing questions: 4', 'Feature requests: 3', 'Bugs, escalated: 2'])],
 }
 
 /** What Invoice chaser reports when it finishes the task it starts with. */
@@ -132,5 +158,8 @@ export const REPLIES: Record<string, string[][]> = {
   sales: [
     ['Looking at the numbers now. I’ll compare them with last week and point out what changed.'],
     ['Done. I’ve added it to this week’s summary and flagged the deals that need attention.'],
+  ],  contracts: [
+    ['Approved. I’m sending it to Acme’s legal team now.'],
+    ['Done. Acme’s legal team has the NDA, and I’ll tell you when they sign.'],
   ],
 }
