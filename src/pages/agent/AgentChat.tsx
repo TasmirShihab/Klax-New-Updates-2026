@@ -18,6 +18,8 @@ import { NOVEMBER_DONE, REPLIES, type Turn } from '../../lib/conversations'
 import { AgentPanel } from '../../components/chat/AgentPanel'
 import { ProjectPage } from '../../components/chat/ProjectPage'
 import { ProjectsPage } from '../../components/chat/ProjectsPage'
+import { DashboardsPage } from '../../components/dashboards/DashboardsPage'
+import type { SavedDashboard } from '../../lib/dashboards'
 import { AgentMessage, FileChips, MessageTools, Quote, Reactions, ReplyBar, RichText, UserMessage, plain, type Reaction } from '../../components/chat/ChatMessage'
 import { ThreadIndex } from '../../components/chat/ThreadIndex'
 import { SCOUT_TURNS, clock, gist, liveTask, timeline, type Entry } from '../../lib/timeline'
@@ -31,7 +33,7 @@ import { ChatHistoryPanel } from '../../components/chat/ChatHistory'
 import { SetupFinish, SetupHero, SetupQuestion, SetupTab, SetupTranscript } from '../../components/chat/Onboarding'
 import { SETUP_DONE, SETUP_PLACEHOLDER, SETUP_THREAD, answered as isAnswered, firstOpen, firstWord, nextOpen, question, setupCount, type SetupAnswers } from '../../lib/onboarding'
 import { BuddyFace } from '../../components/buddy'
-import { projectLead,
+import {
   APPROVAL_LEAD,
   BUDDY_THREADS,
   CHAT_AGENTS,
@@ -248,18 +250,31 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
   const [page, setPage] = useState<ProjectPageRef | null>(null)
 
   /** The home page, where the app opens (after onboarding, when you come from login). Any chat or project leaves it. */
-  const [place, setPlace] = useState<'home' | 'projects' | 'chat'>(startOnboarding ? 'chat' : 'home')
+  const [place, setPlace] = useState<'home' | 'projects' | 'dashboards' | 'chat'>(startOnboarding ? 'chat' : 'home')
   const home = place === 'home'
-  /** The page with every project. */
-  const browsing = place === 'projects'
+  /** A workspace page in place of a chat: every project, or the dashboards. */
+  const browsing = place === 'projects' || place === 'dashboards'
+  const dashboardsOpen = place === 'dashboards'
+  /** Dashboards you kept. */
+  const [dashboards, setDashboards] = useState<SavedDashboard[]>([])
+  /** A dashboard is being made: the builder fills the whole column, as an artifact does in Claude, with no header above it. */
+  const [dashBuilding, setDashBuilding] = useState(false)
+  const saveDashboard = (d: SavedDashboard) => setDashboards((all) => [d, ...all.filter((x) => x.id !== d.id)])
   const setHome = (on: boolean) => setPlace(on ? 'home' : 'chat')
   const openProjectPage = (projectId: string) => {
-    setPage({ agentId: projectLead(all, projectId).id, projectId, all: true })
+    /* A project opens talking to Buddy; any agent can be picked from Talk to. */
+    setPage({ agentId: buddy.id, projectId, all: true })
     setHome(false)
     setDrawer(false)
   }
   const openProjects = () => {
     setPlace('projects')
+    setPage(null)
+    setSide(null)
+    setDrawer(false)
+  }
+  const openDashboards = () => {
+    setPlace('dashboards')
     setPage(null)
     setSide(null)
     setDrawer(false)
@@ -624,11 +639,22 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
     else if (setupStep === 1) answerSetup({ team: text.slice(0, 60) })
     else answerSetup({ tools: [...setupTools, ...text.split(/,|&| and /).map((t) => t.trim()).filter((t) => t && !setupTools.includes(t))] })
   }
+  /** Skipped: Buddy's chat acts as any chat until onboarding is picked up again. */
+  const [setupSkipped, setSetupSkipped] = useState(false)
+  const skipSetup = () => {
+    setSetupSkipped(true)
+    goHome()
+  }
   const resumeSetup = () => {
+    setSetupSkipped(false)
     setSetupStep(firstOpen(setup))
     if (buddy.threads.some((x) => x.id === SETUP_THREAD)) goTo(SETUP_THREAD)
   }
-  const inSetup = onboarding && setupStep < SETUP_DONE
+  /* Onboarding holds the box only while it is what the conversation is on: not once it
+     was skipped, and not once you have started something else with Buddy, from a
+     project say. Then the box is the ordinary one, with the project showing. */
+  const setupHere = onboarding && !setupSkipped && live === SETUP_THREAD
+  const inSetup = setupHere && setupStep < SETUP_DONE
   /* Each answer adds to the chat: stay on the newest. */
   useEffect(() => {
     if (onboarding) toBottom(true)
@@ -677,8 +703,8 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
     savePins(next)
   }
 
-  const sidebar = (onClose?: () => void) => (
-    <ChatSidebar onCollapse={onClose ? undefined : () => setCollapsed(true)} buddy={listed(buddy)} agents={agents.map(listed)} activeId={home || browsing ? '' : activeId} working={working} done={done} waiting={waiting} onSelect={select} onRename={rename} onDelete={remove} onNewChat={(agent, project) => newChat(agent.id, project)} onHome={goHome} onProjects={openProjects} browsing={browsing} workHidden={workHidden} here={onClose ? !wide && drawer : wide && !collapsed} workReady={workReady} onWorkHidden={setWorkHidden} pins={pins} onPins={changePins} onCreateAgent={startCreate} pinnedAgents={pinnedAgents} onPinAgent={pinAgent} onDeleteAgent={deleteAgent} projects={projects} onRenameProject={renameProject} onRemoveProject={(agent, id) => removeProject(agent.id, id)} page={page ?? undefined} onOpenProject={(agent, projectId, forAll) => {
+  const sidebar = (onClose?: () => void, folded = false) => (
+    <ChatSidebar rail={folded ? { onExpand: () => setCollapsed(false) } : undefined} onCollapse={onClose ? undefined : () => setCollapsed(true)} buddy={listed(buddy)} agents={agents.map(listed)} activeId={home || browsing ? '' : activeId} working={working} done={done} waiting={waiting} onSelect={select} onRename={rename} onDelete={remove} onNewChat={(agent, project) => newChat(agent.id, project)} onHome={goHome} onProjects={openProjects} onDashboards={openDashboards} browsing={browsing && !dashboardsOpen} workHidden={workHidden} here={onClose ? !wide && drawer : wide && !collapsed} workReady={workReady} onWorkHidden={setWorkHidden} pins={pins} onPins={changePins} onCreateAgent={startCreate} pinnedAgents={pinnedAgents} onPinAgent={pinAgent} onDeleteAgent={deleteAgent} projects={projects} onRenameProject={renameProject} onRemoveProject={(agent, id) => removeProject(agent.id, id)} page={page ?? undefined} onOpenProject={(agent, projectId, forAll) => {
       setPage({ agentId: agent.id, projectId, all: forAll })
       setHome(false)
       setDrawer(false)
@@ -692,14 +718,14 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
   )
 
   /* On a project page the header's history and new chat act for the agent the page was opened from. */
-  const pageMembers = page ? all.filter((a) => a.projects?.includes(page.projectId)) : []
-  const pageAgent = page ? (pageMembers.find((a) => a.id === page.agentId) ?? pageMembers[0] ?? all.find((a) => a.id === page.agentId)) : undefined
+  /* Talk to may be anyone, Buddy or any agent, in the project or not; starting a chat brings them in. */
+  const pageAgent = page ? (all.find((a) => a.id === page.agentId) ?? buddy) : undefined
   const pageProject = page ? projects.find((p) => p.id === page.projectId) : undefined
   const lead = pageAgent ?? owner
 
   useEffect(() => {
-    document.title = home ? 'Home · Klax' : browsing ? 'Projects · Klax' : `${pageProject?.name ?? ownerName} · Klax`
-  }, [ownerName, pageProject?.name, home, browsing])
+    document.title = home ? 'Home · Klax' : dashboardsOpen ? 'Dashboards · Klax' : browsing ? 'Projects · Klax' : `${pageProject?.name ?? ownerName} · Klax`
+  }, [ownerName, pageProject?.name, home, browsing, dashboardsOpen])
 
   /** The project page's composer: the first message starts a new chat in the project and opens it. */
   const startInProject = (text: string) => {
@@ -787,6 +813,20 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
 
   /* The agent's side panel, opened from its name in the header. It follows the
      agent of the open chat, Buddy included; only Buddy's face can't be changed. */
+  /* Opens the chat list. In the header, or in the dashboard builder's own bar when that takes the whole column. */
+  const menuToggle = (
+    <button
+      ref={menuButton}
+      type="button"
+      onClick={() => (window.innerWidth >= 1024 ? setCollapsed(false) : setDrawer(true))}
+      aria-label="Open chat list"
+      aria-expanded={drawer}
+      title="Chats"
+      className={`flex size-[40px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-control)] text-grey-950 transition-colors hover:bg-grey-50 hover:text-grey-950 lg:hidden ${ring}`}
+    >
+      <PanelLeft size={20} strokeWidth={1.6} aria-hidden />
+    </button>
+  )
   const agentButton = useRef<HTMLButtonElement>(null)
   const inChat = !page && !home && !browsing
   const shown = side === 'history' ? 'history' : side === 'index' && inChat ? 'index' : side === 'agent' && inChat ? 'agent' : null
@@ -1047,7 +1087,8 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
         {done.map((id) => all.find((a) => a.threads.some((t) => t.id === id))).map((a) => a && `${a.name.split(' - ')[0]} is done. `)}
       </p>
 
-      <aside className={`hidden shrink-0 border-r border-solid border-rule lg:w-[280px] ${collapsed ? '' : 'lg:block'}`}>{sidebar()}</aside>
+      {/* Pinned on a wide screen; folded, it keeps a narrow rail of icons, as in Claude. */}
+      <aside className={`hidden shrink-0 border-r border-solid border-rule lg:block ${collapsed ? 'lg:w-[64px]' : 'lg:w-[280px]'}`}>{collapsed ? sidebar(undefined, true) : sidebar()}</aside>
 
       {/* Below lg the list is a drawer. It stays mounted so its state (search,
           open groups) survives closing it; `invisible` takes it out of the tab
@@ -1073,6 +1114,7 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
             out by the canvas before it reaches the title. A project's page has its own
             title, so there the header stays in the flow. The sides are equal from `sm`
             up, which keeps the title in the true middle. */}
+        {!(dashboardsOpen && dashBuilding) && (
         <header
           className={`grid h-[60px] w-full shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-[8px] px-[12px] sm:h-[72px] @lg/main:grid-cols-[1fr_minmax(0,auto)_1fr] @xl/main:px-[24px] @4xl/main:px-[38px] ${
             page || home || browsing ? 'relative' : 'pointer-events-none absolute inset-x-0 top-0 z-20 [&>*]:pointer-events-auto'
@@ -1081,19 +1123,9 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
           {/* Stops short of the scrollbar, so the bar stays clear. */}
           {!page && !home && !browsing && <div aria-hidden className="pointer-events-none! absolute top-0 right-[14px] left-0 -z-10 h-[88px] bg-linear-to-b from-canvas from-55% to-transparent sm:h-[104px]" />}
           <div className="pointer-events-none! flex min-w-0 items-center *:pointer-events-auto">
-          <button
-            ref={menuButton}
-            type="button"
-            onClick={() => (window.innerWidth >= 1024 ? setCollapsed(false) : setDrawer(true))}
-            aria-label="Open chat list"
-            aria-expanded={drawer}
-            title="Chats"
-            className={`flex size-[40px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-control)] text-grey-950 transition-colors hover:bg-grey-50 hover:text-grey-950 ${collapsed ? '' : 'lg:hidden'} ${ring}`}
-          >
-            <PanelLeft size={20} strokeWidth={1.6} aria-hidden />
-          </button>
+          {menuToggle}
           {page && (
-            <button type="button" onClick={openProjects} className={`flex h-[34px] min-w-0 cursor-pointer items-center gap-[6px] rounded-[var(--radius-xs)] px-[8px] text-sm text-grey-600 transition-colors hover:bg-grey-50 hover:text-grey-950 ${collapsed ? '' : 'lg:-ml-[8px]'} ${ring}`}>
+            <button type="button" onClick={openProjects} className={`flex h-[34px] min-w-0 cursor-pointer items-center gap-[6px] rounded-[var(--radius-xs)] px-[8px] text-sm text-grey-600 transition-colors hover:bg-grey-50 hover:text-grey-950 lg:-ml-[8px] ${ring}`}>
               <ArrowLeft size={16} strokeWidth={1.6} aria-hidden className="shrink-0" />
               <span className="truncate">All projects</span>
             </button>
@@ -1170,6 +1202,7 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
             )}
           </div>
         </header>
+        )}
 
         {home ? (
           <AgentHome
@@ -1187,6 +1220,8 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
             onSend={startFromHome}
             onTemplate={openTemplate}
           />
+        ) : dashboardsOpen ? (
+          <DashboardsPage saved={dashboards} onSave={saveDashboard} models={CHAT_MODELS} menu={menuToggle} onBuilding={setDashBuilding} />
         ) : browsing ? (
           <ProjectsPage
             projects={projects}
@@ -1243,7 +1278,7 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
         )}
         <p role="status" className="sr-only">{note}</p>
         <div ref={scroller} style={youColor} className="min-h-0 flex-1 scroll-pt-[80px] overflow-y-auto [scrollbar-gutter:stable] [scrollbar-width:thin]">
-          <div className={`mx-auto flex w-full max-w-[816px] flex-col gap-[16px] px-[16px] pt-[76px] pb-[40px] sm:pt-[92px] @xl/main:px-[32px] ${onboarding && setupStep === 0 && entries.length <= 2 ? 'min-h-full' : ''}`}>
+          <div className={`mx-auto flex w-full max-w-[816px] flex-col gap-[16px] px-[16px] pt-[76px] pb-[40px] sm:pt-[92px] @xl/main:px-[32px] ${setupHere && setupStep === 0 && entries.length <= 2 ? 'min-h-full' : ''}`}>
             {entries.length === 0 && !busy && <EmptyChat agent={owner} project={currentProject} />}
             {entries.map((e, i) => conversationEntry(e, entries[i - 1]))}
 
@@ -1260,12 +1295,12 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
 
         <div id={COMPOSER_ID} tabIndex={-1} className="mx-auto w-full max-w-[768px] shrink-0 px-[8px] outline-none">
           {/* Onboarding's question, or its finish, sits on the chat box. */}
-          {onboarding && (setupStep === 1 || setupStep === 2) && (
+          {setupHere && (setupStep === 1 || setupStep === 2) && (
             <div className="mb-[20px] max-h-[60dvh] overflow-y-auto [scrollbar-width:thin]">
-              <SetupQuestion key={setupStep} step={setupStep} answers={setup} picked={setupTools} onPick={setSetupTools} onAnswer={answerSetup} onSkip={goHome} />
+              <SetupQuestion key={setupStep} step={setupStep} answers={setup} picked={setupTools} onPick={setSetupTools} onAnswer={answerSetup} onSkip={skipSetup} />
             </div>
           )}
-          {onboarding && setupStep === SETUP_DONE && !setupSaid && <div className="mb-[20px]"><SetupFinish onTour={goHome} onStart={startCreate} /></div>}
+          {setupHere && setupStep === SETUP_DONE && !setupSaid && <div className="mb-[20px]"><SetupFinish onTour={goHome} onStart={startCreate} /></div>}
           <ChatComposer
             key={owner.id}
             initial={unsent.get(owner.id)}
@@ -1283,13 +1318,13 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
             defaultModel={owner.model}
             placeholder={inSetup ? SETUP_PLACEHOLDER[setupStep] : replying ? 'Reply…' : `Message ${ownerName}`}
             tab={
-              onboarding && (inSetup || !setupSaid) ? (
+              setupHere && (inSetup || !setupSaid) ? (
                 <SetupTab
                   step={setupStep}
                   canNext={setupStep < SETUP_DONE && isAnswered(setup, setupStep) && (setupStep < 2 || setupCount(setup) === 3)}
                   onBack={() => setSetupStep((s) => Math.max(0, s - 1))}
                   onNext={() => setSetupStep((s) => s + 1)}
-                  onSkip={setupStep === 0 ? goHome : undefined}
+                  onSkip={setupStep === 0 ? skipSetup : undefined}
                 />
               ) : undefined
             }

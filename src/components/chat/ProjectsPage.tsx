@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ChevronDown, FolderOpenDot, Plus, Search } from 'lucide-react'
+import { ArrowUpDown, FolderOpenDot, Plus } from 'lucide-react'
 import { Dialog, buttonPrimary, buttonQuiet } from '../settings/Dialog'
 import { MenuButton, ring } from './Menu'
+import { SearchToggle, toolButton } from '../ui/SearchToggle'
 import { DoneMark } from './DoneMark'
 import { Face, Faces, shortName } from './AgentFaces'
 import { PickList } from './PickDialog'
@@ -11,7 +12,8 @@ import { updatedLabel, type ChatAgent, type Project } from '../../lib/agentChat'
 const STROKE = 1.6
 
 /**
- * Where every project is kept, from More. Search, sort, and a card each: what
+ * Where every project is kept, from More. Search and sort as icons beside New
+ * project, as on Dashboards, and a card each: what
  * it is for, when something last happened in it, and which agents work in it.
  */
 export function ProjectsPage({ projects, agents, working, done, onOpen, onCreate }: { projects: Project[]; agents: ChatAgent[]; working: string[]; done: string[]; onOpen: (projectId: string) => void; onCreate: (name: string, brief: string, agentIds: string[]) => void }) {
@@ -38,37 +40,30 @@ export function ProjectsPage({ projects, agents, working, done, onOpen, onCreate
   return (
     <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable] [scrollbar-width:thin]">
       <div className="mx-auto flex w-full max-w-[852px] flex-col px-[16px] pt-[8px] pb-[48px] @xl/main:pt-[16px]">
-        <div className="flex items-center justify-between gap-[12px]">
+        <div className="flex flex-wrap items-center justify-between gap-x-[12px] gap-y-[8px]">
           <h1 className="text-[length:var(--text-title)]/[var(--leading-snug)] font-medium text-grey-950">Projects</h1>
-          <button type="button" onClick={() => setCreating(true)} className={`flex h-[36px] shrink-0 cursor-pointer items-center gap-[6px] rounded-[var(--radius-control)] bg-grey-950 pr-[14px] pl-[10px] text-sm font-medium text-white transition-colors hover:bg-grey-800 ${ring}`}>
-            <Plus size={16} strokeWidth={1.8} aria-hidden />
-            New project
-          </button>
+          <div className="ml-auto flex min-w-0 items-center gap-[4px]">
+            <SearchToggle label="Search projects" placeholder="Search projects…" query={query} onQuery={setQuery} />
+            <MenuButton
+              label={`Sort projects: by ${sort === 'activity' ? 'activity' : 'name'}`}
+              title="Sort"
+              buttonClass={toolButton}
+              menuClass="top-[calc(100%+6px)] right-0 min-w-[160px]"
+              items={[
+                { label: 'Activity', selected: sort === 'activity', onSelect: () => setSort('activity') },
+                { label: 'Name', selected: sort === 'name', onSelect: () => setSort('name') },
+              ]}
+            >
+              <ArrowUpDown size={18} strokeWidth={STROKE} aria-hidden />
+            </MenuButton>
+            <button type="button" onClick={() => setCreating(true)} className={`ml-[8px] flex h-[36px] shrink-0 cursor-pointer items-center gap-[6px] rounded-[var(--radius-control)] bg-grey-950 pr-[14px] pl-[10px] text-sm font-medium text-white transition-colors hover:bg-grey-800 ${ring}`}>
+              <Plus size={16} strokeWidth={1.8} aria-hidden />
+              New project
+            </button>
+          </div>
         </div>
 
-        <label className="mt-[24px] flex h-[44px] items-center gap-[10px] rounded-[var(--radius-field)] border border-solid border-rule bg-surface px-[14px] transition-colors focus-within:border-grey-400">
-          <Search size={18} strokeWidth={STROKE} aria-hidden className="shrink-0 text-grey-600" />
-          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search projects" aria-label="Search projects" className="h-full w-full min-w-0 bg-transparent text-sm text-grey-950 outline-none placeholder:text-grey-500 [&::-webkit-search-cancel-button]:hidden" />
-        </label>
-
-        <div className="mt-[12px] flex items-center justify-end gap-[6px] text-sm text-grey-600">
-          Sort by
-          <MenuButton
-            label="Sort projects"
-            title="Sort"
-            buttonClass="flex h-[32px] cursor-pointer items-center gap-[4px] rounded-[var(--radius-xs)] border border-solid border-rule bg-surface pr-[8px] pl-[12px] text-sm text-grey-950 transition-colors hover:bg-grey-50"
-            menuClass="top-[calc(100%+4px)] right-0"
-            items={[
-              { label: 'Activity', selected: sort === 'activity', onSelect: () => setSort('activity') },
-              { label: 'Name', selected: sort === 'name', onSelect: () => setSort('name') },
-            ]}
-          >
-            {sort === 'activity' ? 'Activity' : 'Name'}
-            <ChevronDown size={14} strokeWidth={STROKE} aria-hidden className="text-grey-500" />
-          </MenuButton>
-        </div>
-
-        <ul className="mt-[20px] grid grid-cols-1 gap-[16px] @xl/main:grid-cols-2 @xl/main:gap-[20px]">
+        <ul className="mt-[24px] grid grid-cols-1 gap-[16px] @xl/main:grid-cols-2 @xl/main:gap-[20px]">
           {cards.map(({ project, threads, members, busy, ready }) => (
             <li key={project.id}>
               <button type="button" onClick={() => onOpen(project.id)} className={`flex h-[168px] w-full min-w-0 cursor-pointer flex-col rounded-[var(--radius-field)] border border-solid border-rule bg-surface p-[20px] text-left transition-[border-color,box-shadow] hover:border-rule-strong hover:shadow-[var(--shadow-lifted)] ${ring}`}>

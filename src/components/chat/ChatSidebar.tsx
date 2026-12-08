@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowRightLeft, Bell, ChevronUp, Ellipsis, EllipsisVertical, FileText, FolderOpenDot, Pin, PinOff, Trash2, Users, LayoutDashboard, Plus, Search, Settings, SlidersHorizontal, X, type LucideIcon } from 'lucide-react'
+import { ArrowRightLeft, Bell, PanelLeft, ChevronUp, Ellipsis, EllipsisVertical, FileText, FolderOpenDot, Pin, PinOff, Trash2, Users, LayoutDashboard, Plus, Search, Settings, SlidersHorizontal, X, type LucideIcon } from 'lucide-react'
 import { TintIcon } from '../ui/Icon'
 import iconCollapse from '../../assets/icons/sidebar-collapse.svg'
 import iconAgents from '../../assets/icons/menu-agents.svg'
@@ -8,7 +8,6 @@ import iconLibrary from '../../assets/icons/menu-library.svg'
 import iconKnowledge from '../../assets/icons/menu-knowledge-base.svg'
 import { BuddyFace } from '../buddy'
 import { EditSidebar } from './EditSidebar'
-import { DoneMark } from './DoneMark'
 import { WorkingLine } from './WorkingLine'
 import { WorkStack, type Work } from './WorkStack'
 import { MenuButton, ring } from './Menu'
@@ -24,6 +23,10 @@ const STROKE = 1.6
 /** Which project page is open: a project, seen from one of its agents. */
 export type ProjectPageRef = { agentId: string; projectId: string; /** Opened for the project itself, so it starts on every agent's chats. */ all?: boolean }
 
+/** The folded rail: a plain icon, lit on hover. */
+const railButton = 'flex size-[40px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-control)] text-grey-950 transition-colors hover:bg-grey-50'
+/** The sidebar's top bar: round, on a soft grey, a little deeper on hover. */
+const roundButton = 'flex size-[40px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-pill)] bg-grey-50 text-grey-950 transition-colors hover:bg-grey-100'
 const topRow = 'flex h-[36px] w-full cursor-pointer items-center gap-[10px] rounded-[var(--radius-xs)] pr-[8px] pl-[4px] text-left text-sm text-grey-900 transition-colors hover:bg-grey-50 hover:text-grey-950'
 
 function TopRow({ icon: Icon, glyph, children }: { icon?: LucideIcon; /** A drawn icon, in place of `icon`. */ glyph?: React.ReactNode; children: string }) {
@@ -60,11 +63,11 @@ function PinnedRow({ label, glyph, active, onSelect, onRemove }: { label: string
 }
 
 /** The workspace's places, behind the More row. Up to two can be kept above it. Projects has its own row. */
-const placeItems = (onHome: () => void) => [
+const placeItems = (onDashboards: () => void) => [
   { id: 'agents', label: 'Agents', icon: <TintIcon src={iconAgents} size={22} />, onSelect: () => {} },
   { id: 'library', label: 'Library', icon: <TintIcon src={iconLibrary} size={22} />, onSelect: () => {} },
   { id: 'knowledge', label: 'Knowledge base', icon: <TintIcon src={iconKnowledge} size={22} />, onSelect: () => {} },
-  { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard size={18} strokeWidth={STROKE} aria-hidden />, onSelect: onHome },
+  { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard size={18} strokeWidth={STROKE} aria-hidden />, onSelect: onDashboards },
 ]
 
 type Props = {
@@ -86,6 +89,8 @@ type Props = {
   onHome: () => void
   /** The page with every project, from More or the Projects title. */
   onProjects: () => void
+  /** The Dashboards page, from More. */
+  onDashboards: () => void
   /** That page is open. */
   browsing: boolean
   /** The stack of chats at work is folded into one line. */
@@ -127,6 +132,8 @@ type Props = {
   onClose?: () => void
   /** Present when the sidebar is pinned beside the chat, so it can fold away. */
   onCollapse?: () => void
+  /** Folded away on a wide screen: only icons, in a narrow rail. Expands it again. */
+  rail?: { onExpand: () => void }
 }
 
 /**
@@ -134,11 +141,11 @@ type Props = {
  * with it. Same weights as the admin settings list — Medium for the names you
  * choose between, Regular for everything under them.
  */
-export function ChatSidebar({ buddy, agents, activeId, working, done, waiting, onSelect, onRename, onDelete, onNewChat, onHome, onProjects, browsing, workHidden, here, workReady, onWorkHidden, pins, onPins, onCreateAgent, pinnedAgents, onPinAgent, onDeleteAgent, projects, onRenameProject, onRemoveProject, onSearchChats, onOpenSearch, page, onOpenProject, onSettings, bell, onClose, onCollapse }: Props) {
+export function ChatSidebar({ buddy, agents, activeId, working, done, waiting, onSelect, onRename, onDelete, onNewChat, onHome, onProjects, onDashboards, browsing, workHidden, here, workReady, onWorkHidden, pins, onPins, onCreateAgent, pinnedAgents, onPinAgent, onDeleteAgent, projects, onRenameProject, onRemoveProject, onSearchChats, onOpenSearch, page, onOpenProject, onSettings, bell, onClose, onCollapse, rail }: Props) {
   const [query, setQuery] = useState('')
   const [searching, setSearching] = useState(false)
   const searchRow = useRef<HTMLButtonElement>(null)
-  const places = placeItems(onHome)
+  const places = placeItems(onDashboards)
   const [editing, setEditing] = useState(false)
   const closeSearch = (refocus = false) => {
     setQuery('')
@@ -168,6 +175,13 @@ export function ChatSidebar({ buddy, agents, activeId, working, done, waiting, o
   const visible = agents.filter((a) => !needle || a.name.toLowerCase().includes(needle)).sort((a, b) => stateRank(a) - stateRank(b) || pinRank(a) - pinRank(b))
   const showBuddy = !needle || buddy.name.toLowerCase().includes(needle)
   const isOpen = (id: string) => !!needle || !!open[id]
+  /** What it waits on you for, or what it has just finished, or else your latest chat (not a run it started by itself), opens. */
+  const openAgent = (agent: ChatAgent) => {
+    const recent = [...agent.threads].sort(byRecent)
+    const latest = recent.find((t) => waiting.includes(t.id)) ?? recent.find((t) => done.includes(t.id)) ?? recent.find((t) => !t.routine) ?? recent[0]
+    if (latest) onSelect(latest, agent)
+    else onNewChat(agent)
+  }
   /** One row of the list; Buddy's is the same as any agent's. */
   const group = (agent: ChatAgent) => (
     <AgentGroup
@@ -184,13 +198,7 @@ export function ChatSidebar({ buddy, agents, activeId, working, done, waiting, o
               onDelete: () => setDeleting(agent),
             }
       }
-      onMain={() => {
-        /* What it waits on you for, or what it has just finished, or else your latest chat (not a run it started by itself), opens. */
-        const recent = [...agent.threads].sort(byRecent)
-        const latest = recent.find((t) => waiting.includes(t.id)) ?? recent.find((t) => done.includes(t.id)) ?? recent.find((t) => !t.routine) ?? recent[0]
-        if (latest) onSelect(latest, agent)
-        else onNewChat(agent)
-      }}
+      onMain={() => openAgent(agent)}
       onNewChat={(projectId) => onNewChat(agent, projectId)}
       projects={projects}
       needle={needle}
@@ -217,14 +225,79 @@ export function ChatSidebar({ buddy, agents, activeId, working, done, waiting, o
   /** While the account menu is up, the rest of the sidebar dims so the menu reads as its own layer. */
   const [accountOpen, setAccountOpen] = useState(false)
 
+  /* Folding and unfolding swaps the button that was pressed for its partner; focus follows it. */
+  const collapseButton = useRef<HTMLButtonElement>(null)
+  const expandButton = useRef<HTMLButtonElement>(null)
+  const folded = !!rail
+  useEffect(() => {
+    if (document.activeElement && document.activeElement !== document.body) return
+    ;(folded ? expandButton : collapseButton).current?.focus()
+  }, [folded])
+  const moreItems = [...places, { label: 'Edit sidebar', icon: <span />, divided: true, onSelect: () => setEditing(true) }]
+
+  /* Folded: the same things as icons, top to bottom, as in Claude. Names show on hover. */
+  if (rail)
+    return (
+      <nav aria-label="Chats" className="relative flex h-full w-full min-w-0 flex-col items-center bg-surface py-[12px]">
+        <div className="flex shrink-0 flex-col items-center gap-[4px]">
+          <button ref={expandButton} type="button" onClick={rail.onExpand} aria-label="Expand sidebar" title="Expand sidebar" className={`${railButton} ${ring}`}>
+            <PanelLeft size={20} strokeWidth={STROKE} aria-hidden />
+          </button>
+          <button type="button" onClick={() => onNewChat(buddy)} aria-label="New chat with Buddy" title="New chat" className={`${railButton} ${ring}`}>
+            <Plus size={20} strokeWidth={STROKE} aria-hidden />
+          </button>
+          <button type="button" onClick={onOpenSearch} aria-label="Search chats and projects" title="Search" className={`${railButton} ${ring}`}>
+            <Search size={20} strokeWidth={STROKE} aria-hidden />
+          </button>
+          <MenuButton label="More" buttonClass={`${railButton} aria-expanded:bg-grey-100`} menuClass="z-40! top-0 left-[calc(100%+12px)]" items={moreItems}>
+            <Ellipsis size={20} strokeWidth={STROKE} aria-hidden />
+          </MenuButton>
+        </div>
+
+        <div aria-hidden className="my-[10px] h-px w-[32px] shrink-0 bg-rule" />
+
+        <ul className="flex min-h-0 w-full flex-1 flex-col items-center gap-[6px] overflow-y-auto py-[2px] [scrollbar-width:none]">
+          {[buddy, ...visible].map((agent) => {
+            const name = agent.name.split(' - ')[0]
+            const has = (ids: string[]) => agent.threads.some((t) => ids.includes(t.id))
+            const state = has(waiting) ? 'waiting' : has(working) ? 'working' : has(done) ? 'done' : null
+            const active = agent.threads.some((t) => t.id === activeId)
+            return (
+              <li key={agent.id}>
+                <button
+                  type="button"
+                  onClick={() => openAgent(agent)}
+                  aria-current={active ? 'page' : undefined}
+                  aria-label={`${name}${state === 'waiting' ? ', needs you' : state === 'working' ? ', working' : state === 'done' ? ', done' : ''}`}
+                  title={name}
+                  className={`relative flex size-[48px] cursor-pointer items-center justify-center rounded-[var(--radius-field)] transition-colors ${active ? 'bg-surface-selected' : 'hover:bg-grey-50'} ${ring}`}
+                >
+                  {agent.avatar ? <img src={agent.avatar} alt="" width={34} height={34} className="size-[34px] rounded-[var(--radius-pill)] object-cover" /> : <BuddyFace size="sm" />}
+                  {/* Needs you, working, or done and not yet opened: the same colours as a dashboard's status. */}
+                  {state && <span aria-hidden className={`absolute right-[5px] bottom-[5px] size-[10px] rounded-[var(--radius-pill)] border-2 border-solid border-surface ${state === 'waiting' ? 'bg-caution' : state === 'working' ? 'bg-chart-1' : 'bg-success'}`} />}
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+
+        <div className="relative shrink-0 pt-[8px]">
+          <Account onSettings={onSettings} onOpenChange={setAccountOpen} compact />
+        </div>
+        {editing && <EditSidebar places={places} pins={pins} onChange={onPins} onClose={() => setEditing(false)} />}
+      </nav>
+    )
+
   return (
     <nav aria-label="Chats" className="relative flex h-full w-full min-w-0 flex-col bg-surface">
-      <div className="flex h-[72px] shrink-0 items-center justify-between gap-[8px] px-[18px]">
-        {/* The logo is the way back to the dashboard. */}
-        <a href="#agent-chat" onClick={onHome} aria-label="Klax, go to home" title="Home" className={`-m-[4px] rounded-[var(--radius-xs)] p-[4px] ${ring}`}>
-          <img src={logo} alt="" width={70} height={32} className="h-[32px] w-[70px]" />
+      {/* The logo on the left, the way back home; round buttons on the right, as in
+          Claude: the bell, a new chat with Buddy, and folding the sidebar away. */}
+      <div className="flex h-[64px] shrink-0 items-center justify-between gap-[8px] pr-[12px] pl-[16px]">
+        <a href="#agent-chat" onClick={onHome} aria-label="Klax, go to home" title="Home" className={`-m-[4px] flex min-w-0 shrink rounded-[var(--radius-xs)] p-[4px] ${ring}`}>
+          <img src={logo} alt="" width={70} height={32} className="h-auto w-[70px] min-w-0 shrink" />
         </a>
-        <div className="flex items-center gap-[4px]">
+        <div className="flex shrink-0 items-center gap-[6px]">
+          {/* An outline bell, never filled; open, it sits on a deeper grey. */}
           <button
             type="button"
             data-bell
@@ -233,25 +306,29 @@ export function ChatSidebar({ buddy, agents, activeId, working, done, waiting, o
             aria-haspopup="dialog"
             aria-expanded={bell.open}
             title="Notifications"
-            className={`relative flex size-[36px] cursor-pointer items-center justify-center rounded-[var(--radius-pill)] transition-colors hover:bg-grey-50 hover:text-grey-950 ${bell.open ? 'bg-grey-100 text-grey-950' : 'text-grey-950'} ${ring}`}
+            className={`${roundButton} relative ${bell.open ? 'bg-grey-100' : ''} ${ring}`}
           >
-            <Bell size={20} strokeWidth={STROKE} aria-hidden />
+            <Bell size={20} strokeWidth={STROKE} fill="none" aria-hidden />
             {/* A count only for what waits on the user; anything else unread is a dot. */}
             {bell.urgent > 0 ? (
-              <span aria-hidden className="figures absolute -top-[1px] -right-[2px] min-w-[18px] rounded-[var(--radius-pill)] border-2 border-solid border-surface bg-grey-950 px-[4px] text-center text-[10px]/[14px] font-medium text-white">
+              <span aria-hidden className="figures absolute -top-[2px] -right-[3px] min-w-[18px] rounded-[var(--radius-pill)] border-2 border-solid border-surface bg-grey-950 px-[4px] text-center text-[10px]/[14px] font-medium text-white">
                 {bell.urgent}
               </span>
             ) : bell.unread ? (
-              <span aria-hidden className="absolute top-[6px] right-[7px] size-[8px] rounded-[var(--radius-pill)] border-2 border-solid border-surface bg-link" />
+              <span aria-hidden className="absolute top-[8px] right-[9px] size-[8px] rounded-[var(--radius-pill)] border-2 border-solid border-grey-50 bg-link" />
             ) : null}
           </button>
-          {/* Always beside the bell: folds the pinned sidebar away, or closes the drawer on small screens. */}
+          <button type="button" onClick={() => onNewChat(buddy)} aria-label="New chat with Buddy" title="New chat" className={`${roundButton} ${ring}`}>
+            <Plus size={20} strokeWidth={STROKE} aria-hidden />
+          </button>
+          {/* Folds the pinned sidebar away, or closes the drawer on small screens. */}
           <button
+            ref={collapseButton}
             type="button"
             onClick={onClose ?? onCollapse}
             aria-label={onClose ? 'Close chat list' : 'Collapse sidebar'}
             title={onClose ? 'Close' : 'Collapse sidebar'}
-            className={`flex size-[36px] cursor-pointer items-center justify-center rounded-[var(--radius-pill)] text-grey-950 transition-colors hover:bg-grey-50 hover:text-grey-950 ${ring}`}
+            className={`${roundButton} ${ring}`}
           >
             <TintIcon src={iconCollapse} size={20} />
           </button>
@@ -329,7 +406,7 @@ export function ChatSidebar({ buddy, agents, activeId, working, done, waiting, o
           label="More"
           buttonClass={`${topRow} aria-expanded:bg-grey-100 aria-expanded:text-grey-950`}
           menuClass="z-40! max-[559px]:top-[calc(100%+2px)] max-[559px]:left-[4px] min-[560px]:top-[-7px] min-[560px]:left-[calc(100%+20px)] before:absolute before:top-[19px] before:left-[-6px] before:size-[10px] before:rotate-45 before:rounded-bl-[2px] before:border-b before:border-l before:border-solid before:border-rule before:bg-surface max-[559px]:before:hidden"
-          items={[...places, { label: 'Edit sidebar', icon: <span />, divided: true, onSelect: () => setEditing(true) }]}>
+          items={moreItems}>
           <TopRow icon={Ellipsis}>More</TopRow>
         </MenuButton>
       </div>
@@ -420,7 +497,7 @@ const PLACES = [
  * one button that opens the account menu (agent tools, Settings, Usage,
  * Billing, Language, Help, Log out). The gear goes straight to Settings.
  */
-function Account({ onSettings, onOpenChange }: { onSettings: (section: SettingsSection) => void; onOpenChange: (open: boolean) => void }) {
+function Account({ onSettings, onOpenChange, compact = false }: { onSettings: (section: SettingsSection) => void; onOpenChange: (open: boolean) => void; /** In the folded rail: the avatar alone, its menu opening beside it. */ compact?: boolean }) {
   const [open, setOpen] = useState(false)
   useEffect(() => onOpenChange(open), [open, onOpenChange])
   const toggle = useRef<HTMLButtonElement>(null)
@@ -440,19 +517,24 @@ function Account({ onSettings, onOpenChange }: { onSettings: (section: SettingsS
         aria-label={`Account menu, ${member.name}`}
         aria-haspopup="menu"
         aria-expanded={open}
-        className={`flex min-w-0 cursor-pointer items-center gap-[8px] rounded-[var(--radius-xs)] py-[4px] pr-[6px] pl-[4px] transition-colors hover:bg-grey-50 ${open ? 'bg-grey-100' : ''} ${ring}`}
+        title={compact ? member.name : undefined}
+        className={`flex min-w-0 cursor-pointer items-center gap-[8px] rounded-[var(--radius-xs)] transition-colors hover:bg-grey-50 ${compact ? 'p-[6px]' : 'py-[4px] pr-[6px] pl-[4px]'} ${open ? 'bg-grey-100' : ''} ${ring}`}
       >
         <img src={userAvatar} alt="" width={32} height={32} className="size-[32px] shrink-0 rounded-[var(--radius-pill)] object-cover" />
-        <span className="min-w-0 truncate text-sm font-medium text-grey-950">{member.name}</span>
-        <ChevronUp size={16} strokeWidth={STROKE} aria-hidden className={`shrink-0 text-grey-600 transition-transform duration-200 motion-reduce:transition-none ${open ? '' : 'rotate-180'}`} />
+        {!compact && <span className="min-w-0 truncate text-sm font-medium text-grey-950">{member.name}</span>}
+        {!compact && <ChevronUp size={16} strokeWidth={STROKE} aria-hidden className={`shrink-0 text-grey-600 transition-transform duration-200 motion-reduce:transition-none ${open ? '' : 'rotate-180'}`} />}
       </button>
-      <span className="flex-1" />
-      <button type="button" onClick={() => onSettings('general')} aria-label="Settings" title="Settings" className={icon}>
-        <Settings size={18} strokeWidth={STROKE} aria-hidden />
-      </button>
+      {!compact && (
+        <>
+          <span className="flex-1" />
+          <button type="button" onClick={() => onSettings('general')} aria-label="Settings" title="Settings" className={icon}>
+            <Settings size={18} strokeWidth={STROKE} aria-hidden />
+          </button>
+        </>
+      )}
       {open && (
         <ProfileMenu
-          className="bottom-[calc(100%+8px)] inset-x-0 w-auto! border-rule-strong!"
+          className={compact ? 'bottom-0 left-[calc(100%+12px)] z-40! border-rule-strong!' : 'bottom-[calc(100%+8px)] inset-x-0 w-auto! border-rule-strong!'}
           name={member.name}
           email={member.email}
           org={member.org}
@@ -522,7 +604,6 @@ function AgentRow({ agent, working, done, waiting, active, onMain, options }: { 
       >
         <span className="relative flex size-[34px] shrink-0 items-center justify-center">
           {agent.avatar ? <img src={agent.avatar} alt="" width={34} height={34} className="size-[34px] rounded-[var(--radius-pill)] object-cover" /> : <BuddyFace size="sm" />}
-          {ready && <DoneMark className={`absolute -right-[3px] -bottom-[2px] border-2 ${active ? 'border-surface-selected' : 'border-surface group-hover/agent:border-grey-50'}`} />}
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-[1px]">
           <span className="flex min-w-0 items-center gap-[2px] text-sm/[var(--leading-snug)] font-medium text-grey-950">
@@ -539,6 +620,8 @@ function AgentRow({ agent, working, done, waiting, active, onMain, options }: { 
             {busy ? <WorkingLine steps={agent.steps ?? DEFAULT_STEPS} /> : <span className={`block truncate ${asks || ready ? 'font-medium text-grey-950' : ''}`}>{(asks ?? last)?.preview ?? 'No chats yet'}</span>}
           </span>
         </span>
+        {/* Finished something you haven't opened yet: a dot at the end of the row, just left of the options when they show. */}
+        {ready && <span aria-hidden className="size-[8px] shrink-0 rounded-[var(--radius-pill)] bg-success" />}
       </button>
       {options && (
         /* Stays up while its menu is open, even once the pointer has left the row. */

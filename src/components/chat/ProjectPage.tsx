@@ -76,7 +76,6 @@ export function ProjectPage({ project, agent, onAgent, agents, working, done, mo
   const former = (a: ChatAgent) => !a.projects?.includes(project.id)
   const files = project.fileNames ?? []
   const skills = project.skills ?? []
-  const chooser = members.length ? members : [agent]
   const updated = updatedLabel(everything.map((r) => r.thread))
 
   function commitName(value: string) {
@@ -146,7 +145,7 @@ export function ProjectPage({ project, agent, onAgent, agents, working, done, mo
             <div className="relative z-10">
               <ChatComposer key={project.id} recipient={agent.name} models={models} defaultModel={agent.model} projects={[]} showProject={false} lifted placeholder={`Start a conversation in ${project.name}`} onSend={onStart} />
             </div>
-            {/* Who answers, and who else is in the project: tucked under the box. */}
+            {/* Who answers, tucked under the box: Buddy or any of your agents, with no adding first. */}
             <div className="-mt-[14px] flex h-[54px] items-center gap-[8px] rounded-b-[var(--radius-chat)] bg-grey-50 pt-[14px] pr-[8px] pl-[14px]">
               <span className="shrink-0 text-sm text-grey-600">Talk to</span>
               <MenuButton
@@ -154,22 +153,12 @@ export function ProjectPage({ project, agent, onAgent, agents, working, done, mo
                 title="Change agent"
                 buttonClass="flex h-[30px] min-w-0 max-w-[220px] cursor-pointer items-center gap-[6px] rounded-[var(--radius-xs)] px-[6px] text-sm font-medium text-grey-950 transition-colors hover:bg-grey-100"
                 menuClass="top-[calc(100%+6px)] left-0"
-                items={[
-                  ...chooser.map((a) => ({ label: shortName(a), icon: <Face agent={a} size={20} />, selected: a.id === agent.id, onSelect: () => onAgent(a.id) })),
-                  { label: 'Add agents', icon: <Plus size={16} strokeWidth={STROKE} aria-hidden />, divided: true, onSelect: () => setOpen('agents') },
-                ]}
+                items={agents.map((a) => ({ label: shortName(a), icon: <Face agent={a} size={20} />, selected: a.id === agent.id, onSelect: () => onAgent(a.id) }))}
               >
                 <Face agent={agent} size={20} />
                 <span className="truncate">{shortName(agent)}</span>
                 <ChevronDown size={14} strokeWidth={STROKE} aria-hidden className="shrink-0 text-grey-500" />
               </MenuButton>
-              <span className="flex-1" />
-              <span className="hidden @md/main:block">
-                <Faces agents={members.filter((a) => a.id !== agent.id)} size={20} edge="border-grey-50" />
-              </span>
-              <button type="button" onClick={() => setOpen('agents')} aria-label="Add agents to this project" title="Add agents" className={`flex size-[30px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-xs)] text-grey-600 transition-colors hover:bg-grey-100 hover:text-grey-950 ${ring}`}>
-                <Plus size={16} strokeWidth={STROKE} aria-hidden />
-              </button>
             </div>
           </div>
 
