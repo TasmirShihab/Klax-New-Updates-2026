@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { ArrowLeft, Check, LayoutDashboard, LayoutGrid, List, ListFilter, PanelRightClose, PanelRightOpen, Plus } from 'lucide-react'
+import { ArrowLeft, Blocks, Check, ChevronDown, FileUp, LayoutDashboard, LayoutGrid, List, ListFilter, PanelRightClose, PanelRightOpen, Plus } from 'lucide-react'
 import { MenuButton, ring } from '../chat/Menu'
 import { AgentMessage, UserMessage } from '../chat/ChatMessage'
 import { ChatComposer } from '../chat/ChatComposer'
@@ -11,7 +11,6 @@ import { DashboardView, Thumbnail } from './DashboardView'
 import {
   BUILD_MS,
   BUILD_STEPS,
-  SUGGESTIONS,
   TEMPLATES,
   TOPICS,
   draft,
@@ -283,8 +282,8 @@ function Tile({ dashboard, label, onClick }: { dashboard: Dashboard; label: stri
 
 /**
  * Making one: the chat with Buddy on the left, the dashboard on the right. Until
- * the first version exists there is nothing to preview, so the chat starts in
- * the middle, as a question with a few ideas under it.
+ * the first version exists, the chat asks where the numbers come from and the
+ * preview waits for it.
  */
 function Builder({ start, template, models, menu, onBack, onSave }: { start?: SavedDashboard; template?: Template; models: string[]; menu?: ReactNode; onBack: () => void; onSave: (d: SavedDashboard) => void }) {
   const [id] = useState(() => start?.id ?? `saved-${Date.now().toString(36)}`)
@@ -361,34 +360,13 @@ function Builder({ start, template, models, menu, onBack, onSave }: { start?: Sa
     setKeptAt(versions.length - 1)
   }
   const youColor = { '--color-you': 'var(--color-buddy-send)' } as CSSProperties
-  const split = preview && versions.length > 0
+  /* The preview is there from the start: before the first version it asks where the numbers come from. */
+  const split = preview
+  const [look, setLook] = useState<(typeof LOOKS)[number]>(LOOKS[0])
 
   const composer = (
     <ChatComposer recipient="Buddy" placeholder={versions.length ? 'Ask for a change…' : 'Describe your dashboard…'} models={models} projects={[]} showProject={false} onSend={send} busy={building} onStop={stop} />
   )
-
-  /* Nothing made yet: the question, in the middle. */
-  if (!messages.length)
-    return (
-      <div className="flex min-h-0 flex-1 flex-col">
-        <BackBar menu={menu} onBack={onBack} />
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-[24px] px-[16px] pb-[72px]">
-          <BuddyFace size={56} />
-          <div className="flex flex-col items-center gap-[6px] text-center">
-            <h1 className="text-[length:var(--text-title)]/[var(--leading-snug)] font-medium text-grey-950">What should your dashboard show?</h1>
-            <p className="max-w-[460px] text-sm text-grey-600">Say what you want to keep an eye on. I’ll build it from what your agents already know, and you can change it as we go.</p>
-          </div>
-          <div className="w-full max-w-[680px]">{composer}</div>
-          <div className="flex max-w-[680px] flex-wrap justify-center gap-[8px]">
-            {SUGGESTIONS.map((s) => (
-              <button key={s} type="button" onClick={() => send(s)} className={`flex h-[34px] cursor-pointer items-center rounded-[var(--radius-pill)] border border-solid border-rule bg-surface px-[14px] text-sm text-grey-800 transition-colors hover:border-rule-strong hover:text-grey-950 ${ring}`}>
-                {s}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-    )
 
   /* Like an artifact in Claude: the chat keeps the bar at the top of its column, and the
      dashboard runs the full height beside it, from the very top. Below the split's
@@ -403,7 +381,7 @@ function Builder({ start, template, models, menu, onBack, onSave }: { start?: Sa
               <PillTabs label="Show" idPrefix="build" value={narrowView} onChange={setNarrowView} tabs={[{ id: 'chat', label: 'Chat' }, { id: 'preview', label: 'Dashboard' }]} />
             </div>
           )}
-          {!split && versions.length > 0 && (
+          {!split && (
             <button type="button" onClick={() => setPreview(true)} aria-label="Open the preview" title="Open the preview" className={`hidden size-[34px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-card)] border-[0.25px] border-solid border-grey-200 bg-surface text-grey-950 transition-colors hover:bg-grey-50 @4xl/build:flex ${ring}`}>
               <PanelRightOpen size={18} strokeWidth={STROKE} aria-hidden />
             </button>
@@ -413,7 +391,9 @@ function Builder({ start, template, models, menu, onBack, onSave }: { start?: Sa
         {/* The chat. */}
         <section aria-label="Chat with Buddy" style={youColor} className={`col-start-1 row-start-2 min-h-0 flex-col ${split && narrowView !== 'chat' ? 'hidden @4xl/build:flex' : 'flex'}`}>
           <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin]">
-            <div className={`mx-auto flex w-full flex-col gap-[20px] px-[16px] pt-[8px] pb-[24px] ${split ? '' : 'max-w-[760px]'}`}>
+            <div className={`mx-auto flex w-full flex-col gap-[20px] px-[16px] pt-[8px] pb-[24px] ${split ? '' : 'max-w-[760px]'} ${messages.length ? '' : 'min-h-full justify-center'}`}>
+              {/* Nothing asked yet: where the numbers come from. */}
+              {!messages.length && <SourcePicker busy={building} look={look} onLook={setLook} onSource={send} />}
               {messages.map((m) =>
                 m.from === 'you' ? (
                   <UserMessage key={m.id} text={m.text.join('\n')} />
@@ -456,30 +436,39 @@ function Builder({ start, template, models, menu, onBack, onSave }: { start?: Sa
         </section>
 
         {/* The dashboard, from the top of the window to the bottom. */}
-        {split && current && (
+        {split && (
           <section
             aria-label="Dashboard preview"
             className={`col-start-1 row-start-2 min-h-0 min-w-0 flex-col border-solid border-rule bg-surface-sunk @4xl/build:col-start-2 @4xl/build:row-span-2 @4xl/build:row-start-1 @4xl/build:flex @4xl/build:border-l ${narrowView === 'preview' ? 'flex' : 'hidden'}`}
           >
             <div className="flex h-[56px] shrink-0 items-center gap-[10px] border-b border-solid border-rule bg-surface px-[16px] @4xl/build:h-[72px] @4xl/build:px-[20px]">
               <LayoutDashboard size={18} strokeWidth={STROKE} aria-hidden className="shrink-0 text-grey-600" />
-              <span className="min-w-0 truncate text-sm font-medium text-grey-950">{current.title}</span>
-              <span className="figures shrink-0 rounded-[var(--radius-pill)] bg-grey-100 px-[8px] py-[2px] text-xs text-grey-600">
-                Version {shown + 1}
-                {versions.length > 1 ? ` of ${versions.length}` : ''}
-              </span>
+              <span className="min-w-0 truncate text-sm font-medium text-grey-950">{current?.title ?? 'Untitled dashboard'}</span>
+              {current && (
+                <span className="figures shrink-0 rounded-[var(--radius-pill)] bg-grey-100 px-[8px] py-[2px] text-xs text-grey-600">
+                  Version {shown + 1}
+                  {versions.length > 1 ? ` of ${versions.length}` : ''}
+                </span>
+              )}
               <span className="flex-1" />
-              <button type="button" onClick={save} disabled={kept} className={`flex h-[32px] shrink-0 cursor-pointer items-center gap-[6px] rounded-[var(--radius-control)] px-[12px] text-sm font-medium transition-colors disabled:cursor-default ${kept ? 'bg-grey-100 text-grey-600' : 'bg-grey-950 text-white hover:bg-grey-800'} ${ring}`}>
+              {current && <button type="button" onClick={save} disabled={kept} className={`flex h-[32px] shrink-0 cursor-pointer items-center gap-[6px] rounded-[var(--radius-control)] px-[12px] text-sm font-medium transition-colors disabled:cursor-default ${kept ? 'bg-grey-100 text-grey-600' : 'bg-grey-950 text-white hover:bg-grey-800'} ${ring}`}>
                 {kept && <Check size={14} strokeWidth={2} aria-hidden />}
                 {kept ? 'Saved' : 'Save dashboard'}
-              </button>
+              </button>}
               <button type="button" onClick={() => setPreview(false)} aria-label="Close the preview" title="Close the preview" className={`hidden size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-xs)] text-grey-600 transition-colors hover:bg-grey-50 hover:text-grey-950 @4xl/build:flex ${ring}`}>
                 <PanelRightClose size={18} strokeWidth={STROKE} aria-hidden />
               </button>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto p-[16px] [scrollbar-width:thin] @2xl/build:p-[24px] @6xl/build:p-[32px]">
               <div className={`transition-opacity duration-300 ${building ? 'opacity-50' : ''}`}>
-                <DashboardView dashboard={current} />
+                {current ? (
+                  <DashboardView dashboard={current} />
+                ) : (
+                  <div className="flex min-h-[min(560px,70vh)] flex-col items-center justify-center gap-[12px] text-center">
+                    <LayoutDashboard size={28} strokeWidth={STROKE} aria-hidden className="text-grey-400" />
+                    <p className="max-w-[280px] text-sm text-grey-600">Your dashboard shows here once Buddy builds it.</p>
+                  </div>
+                )}
               </div>
             </div>
           </section>
@@ -488,6 +477,77 @@ function Builder({ start, template, models, menu, onBack, onSave }: { start?: Sa
       <span className="sr-only" aria-live="polite">
         {building ? 'Buddy is building the dashboard' : `${title}, version ${versions.length}`}
       </span>
+    </div>
+  )
+}
+
+/** How a new dashboard can look. Only the choice for now; the looks themselves come later. */
+const LOOKS = ['Klax default', 'Compact', 'High contrast'] as const
+const CONNECTORS = ['Google Sheets', 'HubSpot', 'Salesforce', 'Stripe', 'Notion']
+
+/**
+ * The empty preview, before the first version: where the numbers come from.
+ * A connector keeps them up to date; a file is a one-off. Either one tells
+ * Buddy, who builds the first version from it.
+ */
+function SourcePicker({ busy, look, onLook, onSource }: { busy: boolean; look: (typeof LOOKS)[number]; onLook: (l: (typeof LOOKS)[number]) => void; onSource: (text: string) => void }) {
+  const file = useRef<HTMLInputElement>(null)
+  const option = `flex w-full cursor-pointer items-center gap-[14px] rounded-[var(--radius-field)] border border-solid border-rule bg-surface p-[14px] text-left transition-colors hover:border-rule-strong disabled:cursor-default disabled:opacity-60`
+  const glyph = 'flex size-[40px] shrink-0 items-center justify-center rounded-[var(--radius-control)] bg-surface-sunk text-grey-800'
+  const words = (title: string, about: string) => (
+    <span className="flex min-w-0 flex-col gap-[2px]">
+      <span className="text-sm font-medium text-grey-950">{title}</span>
+      <span className="text-sm text-grey-600">{about}</span>
+    </span>
+  )
+  return (
+    <div className="mx-auto flex min-h-[min(560px,70vh)] w-full max-w-[440px] flex-col items-center justify-center gap-[24px] py-[24px]">
+      <EmptyArt />
+      <h2 className="text-center text-[length:var(--text-title)]/[var(--leading-snug)] font-medium text-grey-950">Where do your numbers come from?</h2>
+      <div className="flex w-full flex-col gap-[10px]">
+        {busy ? (
+          <button type="button" disabled className={option}>
+            <span className={glyph}><Blocks size={20} strokeWidth={STROKE} aria-hidden /></span>
+            {words('Use a connector', 'Numbers stay up to date')}
+          </button>
+        ) : (
+          <MenuButton
+            label="Use a connector"
+            title="Use a connector"
+            buttonClass={option}
+            menuClass="top-[calc(100%+6px)] left-0 w-full"
+            items={CONNECTORS.map((c) => ({ label: c, onSelect: () => onSource(`Connect ${c} for the numbers`) }))}
+          >
+            <span className={glyph}><Blocks size={20} strokeWidth={STROKE} aria-hidden /></span>
+            {words('Use a connector', 'Numbers stay up to date')}
+          </MenuButton>
+        )}
+        <button type="button" disabled={busy} onClick={() => file.current?.click()} className={`${option} ${ring}`}>
+          <span className={glyph}><FileUp size={20} strokeWidth={STROKE} aria-hidden /></span>
+          {words('Import a file', 'CSV, Excel, or JSON')}
+        </button>
+        <input
+          ref={file}
+          type="file"
+          accept=".csv,.xls,.xlsx,.json"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0]
+            e.target.value = ''
+            if (f) onSource(`Use ${f.name} for the numbers`)
+          }}
+        />
+      </div>
+      <MenuButton
+        label={`Design system: ${look}`}
+        title="Choose design system"
+        buttonClass="flex h-[36px] cursor-pointer items-center gap-[6px] rounded-[var(--radius-control)] bg-grey-100 pr-[10px] pl-[14px] text-sm text-grey-800 transition-colors hover:bg-grey-200 hover:text-grey-950"
+        menuClass="top-[calc(100%+6px)] left-1/2 min-w-[200px] -translate-x-1/2"
+        items={LOOKS.map((l) => ({ label: l, selected: l === look, onSelect: () => onLook(l) }))}
+      >
+        {look === LOOKS[0] ? 'Choose design system…' : look}
+        <ChevronDown size={16} strokeWidth={STROKE} aria-hidden />
+      </MenuButton>
     </div>
   )
 }
