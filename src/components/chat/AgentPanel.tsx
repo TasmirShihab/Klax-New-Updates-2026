@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { Ellipsis, Pencil, Plus, Repeat, Share, Sparkles, X } from 'lucide-react'
+import { Ellipsis, Eye, Pencil, Plus, Repeat, Share, Sparkles, X } from 'lucide-react'
 import { MenuButton, ring, useDismissable } from './Menu'
 import { BuddyFace } from '../buddy'
 import { PillTabs } from '../ui/PillTabs'
@@ -65,6 +65,13 @@ export function AgentPanel({ agent, models, onUpdate, onRun, onClose }: { agent:
             {/* Buddy keeps its own face; every other agent's avatar can be changed. */}
             {!agent.avatar ? <BuddyFace size="md" className="my-[8px]" /> : <AvatarPicker agent={agent} onPick={(look) => onUpdate({ look, avatar: avatarSrc(look) })} />}
             <NameField key={agent.id} name={agent.name} onRename={(name) => onUpdate({ name })} />
+            {/* Shared with you to view only; an agent you can edit shows no tag. */}
+            {agent.access === 'view' && (
+              <span className="-mt-[6px] flex h-[24px] items-center gap-[6px] rounded-[var(--radius-pill)] bg-grey-100 px-[10px] text-xs font-medium text-grey-800">
+                <Eye size={14} strokeWidth={STROKE} aria-hidden />
+                View only
+              </span>
+            )}
             <PillTabs label="Agent settings" tabs={TABS} value={tab} onChange={setTab} idPrefix={ids} panelId={`${ids}-panel`} />
           </div>
 

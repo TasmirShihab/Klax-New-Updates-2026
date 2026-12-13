@@ -20,6 +20,26 @@ is a timer (`BUILD_MS` in `src/lib/dashboards.ts`) followed by a canned answer.
 Pushed to `main`. **Not deployed:** `dev` (what Blocks deploys) and the live
 site are unchanged.
 
+### Agent settings: View only tag
+
+- Agents can be shared with someone to **view** or to **edit**. When you open
+  the settings panel of an agent you can only view, a "View only" tag (eye
+  icon) shows under its name. An agent you can edit shows no tag.
+- **Only the tag for now.** The fields of a view-only agent can still be
+  changed; locking them, and the sharing flow that sets the access, come later
+  with the backend.
+- Sample data: every agent except Buddy and Scout is marked view-only with
+  `access: 'view'` on `ChatAgent` in `src/lib/agentChat.ts`; Scout stays
+  editable. The tag is in `src/components/chat/AgentPanel.tsx`, under
+  `NameField`.
+
+### Agent settings: Description and Instructions text size
+
+- The Description and Instructions boxes now use the same 14 px text
+  (`text-sm`) as the rest of the panel (Visibility, Model, Actions) at every
+  width. They were 16 px below 640 px. `field` in
+  `src/components/chat/AgentEdit.tsx`.
+
 ### Sidebar: chat history beside each agent (temporary)
 
 - Hovering an agent row (Buddy included) shows a clock icon left of the

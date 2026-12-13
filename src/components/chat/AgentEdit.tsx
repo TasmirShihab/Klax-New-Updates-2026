@@ -8,7 +8,7 @@ import excelLogo from '../../assets/img/brands/excel.png'
 import type { ChatAgent } from '../../lib/agentChat'
 
 const STROKE = 1.6
-const field = 'w-full rounded-[var(--radius-control)] border border-solid border-rule bg-surface px-[12px] py-[10px] text-base/[var(--leading-relaxed)] text-grey-950 outline-none transition-colors placeholder:text-grey-500 focus:border-grey-400 sm:text-sm/[var(--leading-relaxed)]'
+const field = 'w-full rounded-[var(--radius-control)] border border-solid border-rule bg-surface px-[12px] py-[10px] text-sm/[var(--leading-relaxed)] text-grey-950 outline-none transition-colors placeholder:text-grey-500 focus:border-grey-400'
 const pill = `flex h-[36px] shrink-0 cursor-pointer items-center gap-[6px] rounded-[var(--radius-pill)] border border-solid border-rule bg-grey-50 pr-[16px] pl-[12px] text-sm font-medium text-grey-900 transition-colors hover:bg-grey-100 hover:text-grey-950 ${ring}`
 
 /** One part of the Edit tab, parted from the next by a line. */

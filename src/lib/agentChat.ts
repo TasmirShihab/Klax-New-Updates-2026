@@ -49,6 +49,12 @@ export type ChatAgent = {
   instructions?: string
   model?: string
   visibility?: 'Only me' | 'Workspace'
+  /**
+   * 'view': shared with you to look at only, so its settings show a View only
+   * tag. Unset: you can edit it, and no tag shows. Sample data for now; the
+   * real access comes with sharing.
+   */
+  access?: 'view'
   routines?: Routine[]
   skills?: Skill[]
   /** Files it reads in every chat, and whether it does. */
@@ -125,6 +131,7 @@ export const CHAT_AGENTS: ChatAgent[] = [
   },
   {
     id: 'siera',
+    access: 'view',
     steps: ['Checking partner replies', 'Updating the checklist', 'Writing to partners'],
     look: { shape: 'scout', color: 'violet' },
     about: 'Guides new reseller partners through onboarding.',
@@ -140,6 +147,7 @@ export const CHAT_AGENTS: ChatAgent[] = [
   },
   {
     id: 'invoice',
+    access: 'view',
     steps: ['Looking up open invoices', 'Writing reminders', 'Checking payments'],
     look: { shape: 'ninja', color: 'green' },
     about: 'Follows up on unpaid invoices until they are settled.',
@@ -156,6 +164,7 @@ export const CHAT_AGENTS: ChatAgent[] = [
   },
   {
     id: 'sales',
+    access: 'view',
     steps: ['Reading the pipeline', 'Comparing with last week', 'Writing the summary'],
     look: { shape: 'pilot', color: 'sky' },
     about: 'Keeps the pipeline up to date and reports on it.',
@@ -174,6 +183,7 @@ export const CHAT_AGENTS: ChatAgent[] = [
      you, working, finished and not yet opened, and idle. */
   {
     id: 'contracts',
+    access: 'view',
     look: { shape: 'shield', color: 'teal' },
     avatar: avatarSrc({ shape: 'shield', color: 'teal' }),
     about: 'Reviews contracts and NDAs before they go out.',
@@ -187,6 +197,7 @@ export const CHAT_AGENTS: ChatAgent[] = [
   },
   {
     id: 'social',
+    access: 'view',
     steps: ['Reading the case study', 'Drafting posts', 'Checking your tone'],
     look: { shape: 'bulb', color: 'amber' },
     avatar: avatarSrc({ shape: 'bulb', color: 'amber' }),
@@ -198,6 +209,7 @@ export const CHAT_AGENTS: ChatAgent[] = [
   },
   {
     id: 'recruiter',
+    access: 'view',
     look: { shape: 'sprout', color: 'coral' },
     avatar: avatarSrc({ shape: 'sprout', color: 'coral' }),
     about: 'Screens applicants and keeps the shortlist up to date.',
@@ -211,6 +223,7 @@ export const CHAT_AGENTS: ChatAgent[] = [
   },
   {
     id: 'notes',
+    access: 'view',
     look: { shape: 'cloud', color: 'plum' },
     avatar: avatarSrc({ shape: 'cloud', color: 'plum' }),
     about: 'Writes up meetings and sends the action items.',
@@ -221,6 +234,7 @@ export const CHAT_AGENTS: ChatAgent[] = [
   },
   {
     id: 'support',
+    access: 'view',
     look: { shape: 'gear', color: 'indigo' },
     avatar: avatarSrc({ shape: 'gear', color: 'indigo' }),
     about: 'Sorts incoming support tickets and escalates the urgent ones.',
