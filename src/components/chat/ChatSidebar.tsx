@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowRightLeft, Bell, PanelLeft, ChevronUp, Ellipsis, EllipsisVertical, FileText, FolderOpenDot, Pin, PinOff, Trash2, Users, LayoutDashboard, Plus, Search, Settings, SlidersHorizontal, X, type LucideIcon } from 'lucide-react'
+import { ArrowRightLeft, Bell, Clock4, PanelLeft, ChevronUp, Ellipsis, EllipsisVertical, FileText, FolderOpenDot, Pin, PinOff, Trash2, Users, LayoutDashboard, Plus, Search, Settings, SlidersHorizontal, X, type LucideIcon } from 'lucide-react'
 import { TintIcon } from '../ui/Icon'
 import iconCollapse from '../../assets/icons/sidebar-collapse.svg'
 import iconAgents from '../../assets/icons/menu-agents.svg'
@@ -8,6 +8,7 @@ import iconLibrary from '../../assets/icons/menu-library.svg'
 import iconKnowledge from '../../assets/icons/menu-knowledge-base.svg'
 import { BuddyFace } from '../buddy'
 import { EditSidebar } from './EditSidebar'
+import { AgentFlyout } from './AgentFlyout'
 import { WorkingLine } from './WorkingLine'
 import { WorkStack, type Work } from './WorkStack'
 import { MenuButton, ring } from './Menu'
@@ -110,6 +111,10 @@ type Props = {
   onPinAgent: (agentId: string, pinned: boolean) => void
   /** Deletes an agent and its chats, once the user has confirmed it. */
   onDeleteAgent: (agentId: string) => void
+  /** Moves a chat into a project, or out of one; for the history list beside the sidebar. */
+  onMoveThread: (threadId: string, projectId?: string) => void
+  /** Makes a project and returns its id; for the history list beside the sidebar. */
+  onCreateProject: (name: string) => string
   /** Workspace projects; each agent lists the ones assigned to it. */
   projects: Project[]
   onRenameProject: (projectId: string, name: string) => void
@@ -141,7 +146,7 @@ type Props = {
  * with it. Same weights as the admin settings list — Medium for the names you
  * choose between, Regular for everything under them.
  */
-export function ChatSidebar({ buddy, agents, activeId, working, done, waiting, onSelect, onRename, onDelete, onNewChat, onHome, onProjects, onDashboards, browsing, workHidden, here, workReady, onWorkHidden, pins, onPins, onCreateAgent, pinnedAgents, onPinAgent, onDeleteAgent, projects, onRenameProject, onRemoveProject, onSearchChats, onOpenSearch, page, onOpenProject, onSettings, bell, onClose, onCollapse, rail }: Props) {
+export function ChatSidebar({ buddy, agents, activeId, working, done, waiting, onSelect, onRename, onDelete, onNewChat, onHome, onProjects, onDashboards, browsing, workHidden, here, workReady, onWorkHidden, pins, onPins, onCreateAgent, pinnedAgents, onPinAgent, onDeleteAgent, onMoveThread, onCreateProject, projects, onRenameProject, onRemoveProject, onSearchChats, onOpenSearch, page, onOpenProject, onSettings, bell, onClose, onCollapse, rail }: Props) {
   const [query, setQuery] = useState('')
   const [searching, setSearching] = useState(false)
   const searchRow = useRef<HTMLButtonElement>(null)
@@ -188,6 +193,8 @@ export function ChatSidebar({ buddy, agents, activeId, working, done, waiting, o
       agent={agent}
       threads={filter(agent)}
       open={isOpen(agent.id)}
+      expanded={flyout?.agentId === agent.id}
+      onHistory={SHOW_HISTORY ? (row) => setFlyout(flyout?.agentId === agent.id ? null : { agentId: agent.id, row }) : undefined}
       /* Buddy is the super agent: it can't be pinned under Agents or deleted. */
       options={
         agent.id === buddy.id
@@ -195,10 +202,16 @@ export function ChatSidebar({ buddy, agents, activeId, working, done, waiting, o
           : {
               pinned: pinnedAgents.includes(agent.id),
               onPin: () => onPinAgent(agent.id, !pinnedAgents.includes(agent.id)),
-              onDelete: () => setDeleting(agent),
+              onDelete: () => {
+                setFlyout(null)
+                setDeleting(agent)
+              },
             }
       }
-      onMain={() => openAgent(agent)}
+      onMain={() => {
+        setFlyout(null)
+        openAgent(agent)
+      }}
       onNewChat={(projectId) => onNewChat(agent, projectId)}
       projects={projects}
       needle={needle}
@@ -218,6 +231,10 @@ export function ChatSidebar({ buddy, agents, activeId, working, done, waiting, o
   )
   /** The agent waiting on "Delete agent?" to be confirmed. */
   const [deleting, setDeleting] = useState<ChatAgent | null>(null)
+  /** The agent whose chats are open beside the sidebar, and its row. */
+  const [flyout, setFlyout] = useState<{ agentId: string; row: HTMLElement } | null>(null)
+  const closeFlyout = useCallback(() => setFlyout(null), [])
+  const flyoutAgent = flyout && [buddy, ...agents].find((a) => a.id === flyout.agentId)
   /** Every chat that is working, or done and not yet opened. */
   const work: Work[] = (workReady ? [buddy, ...agents] : []).flatMap((agent) =>
     agent.threads.filter((t) => working.includes(t.id) || done.includes(t.id)).map((thread) => ({ agent, thread, done: !working.includes(thread.id) })),
@@ -414,7 +431,7 @@ export function ChatSidebar({ buddy, agents, activeId, working, done, waiting, o
       {/* Parts the actions from the list; it stays put while the list scrolls. */}
       <div aria-hidden className="mx-[12px] mt-[10px] h-px shrink-0 bg-rule" />
 
-      <div className={`min-h-0 flex-1 overflow-y-auto px-[12px] pt-[10px] [scrollbar-width:thin] pb-[16px] ${work.length && workHidden ? 'max-[559px]:pb-[68px]' : ''}`}>
+      <div onScroll={closeFlyout} className={`min-h-0 flex-1 overflow-y-auto px-[12px] pt-[10px] [scrollbar-width:thin] pb-[16px] ${work.length && workHidden ? 'max-[559px]:pb-[68px]' : ''}`}>
         {showBuddy && (
           <>
             {group(buddy)}
@@ -462,6 +479,30 @@ export function ChatSidebar({ buddy, agents, activeId, working, done, waiting, o
       )}
 
       {editing && <EditSidebar places={places} pins={pins} onChange={onPins} onClose={() => setEditing(false)} />}
+
+      {flyout && flyoutAgent && (
+        <AgentFlyout
+          agent={flyoutAgent}
+          anchor={flyout.row}
+          projects={projects}
+          activeId={page ? '' : activeId}
+          working={working}
+          done={done}
+          onSelect={(t) => {
+            onSelect(t, flyoutAgent)
+            closeFlyout()
+          }}
+          onNewChat={() => {
+            onNewChat(flyoutAgent)
+            closeFlyout()
+          }}
+          onRename={onRename}
+          onDelete={onDelete}
+          onMove={onMoveThread}
+          onCreateProject={onCreateProject}
+          onClose={closeFlyout}
+        />
+      )}
 
       {SHOW_WORK_STACK && <WorkStack items={work} hidden={workHidden} here={here} fly={!onClose} onHidden={onWorkHidden} onOpen={onSelect} />}
 
@@ -585,7 +626,18 @@ const SHOW_BUDDY_CHATS = false
  */
 type AgentOptions = { pinned: boolean; onPin: () => void; onDelete: () => void }
 
-function AgentRow({ agent, working, done, waiting, active, onMain, options }: { agent: ChatAgent; working: string[]; done: string[]; waiting: string[]; active: boolean; onMain: () => void; /** Pin and delete, behind the three dots. */ options?: AgentOptions }) {
+/**
+ * Temporary, for a week or two while v2 is tried out: the history icon from v1
+ * on each row, opening that agent's chats beside the sidebar. Set to false to
+ * take it out again.
+ */
+const SHOW_HISTORY = true
+
+function AgentRow({ agent, working, done, waiting, active, expanded = false, onMain, onHistory, options }: { agent: ChatAgent; working: string[]; done: string[]; waiting: string[]; active: boolean; /** Its chats are open beside the sidebar. */ expanded?: boolean; onMain: () => void; /** Opens its chats beside the sidebar, level with this row. */ onHistory?: (row: HTMLElement) => void; /** Pin and delete, behind the three dots. */ options?: AgentOptions }) {
+  const ref = useRef<HTMLDivElement>(null)
+  /** Room at the row's end for the buttons that show on hover: history, then the three dots. */
+  const room = (onHistory ? 1 : 0) + (options ? 1 : 0)
+  const pad = room === 2 ? 'pr-[80px]' : 'pr-[46px]'
   /** What it is waiting on you for; that is what its row says, ahead of any work. */
   const asks = [...agent.threads].sort(byRecent).find((t) => waiting.includes(t.id))
   const busy = !asks && agent.threads.some((t) => working.includes(t.id))
@@ -594,13 +646,13 @@ function AgentRow({ agent, working, done, waiting, active, onMain, options }: { 
   const recent = [...agent.threads].sort(byRecent)
   const last = recent.find((t) => done.includes(t.id)) ?? recent[0]
   return (
-    <div className={`group/agent relative rounded-[var(--radius-field)] transition-colors ${active ? 'bg-surface-selected' : 'focus-within:bg-grey-50 hover:bg-grey-50'}`}>
+    <div ref={ref} className={`group/agent relative rounded-[var(--radius-field)] transition-colors ${active || expanded ? 'bg-surface-selected' : 'focus-within:bg-grey-50 hover:bg-grey-50'}`}>
       <button
         type="button"
         onClick={onMain}
         aria-current={active ? 'page' : undefined}
         title={agent.name}
-        className={`flex h-[58px] w-full min-w-0 cursor-pointer items-center gap-[12px] rounded-[var(--radius-field)] pl-[12px] text-left pr-[12px] ${options ? 'group-focus-within/agent:pr-[46px] group-hover/agent:pr-[46px] [@media(hover:none)]:pr-[46px]' : ''} ${ring}`}
+        className={`flex h-[58px] w-full min-w-0 cursor-pointer items-center gap-[12px] rounded-[var(--radius-field)] pl-[12px] text-left ${expanded && room ? pad : 'pr-[12px]'} ${room === 2 ? 'group-focus-within/agent:pr-[80px] group-hover/agent:pr-[80px] [@media(hover:none)]:pr-[80px]' : room ? 'group-focus-within/agent:pr-[46px] group-hover/agent:pr-[46px] [@media(hover:none)]:pr-[46px]' : ''} ${ring}`}
       >
         <span className="relative flex size-[34px] shrink-0 items-center justify-center">
           {agent.avatar ? <img src={agent.avatar} alt="" width={34} height={34} className="size-[34px] rounded-[var(--radius-pill)] object-cover" /> : <BuddyFace size="sm" />}
@@ -623,6 +675,19 @@ function AgentRow({ agent, working, done, waiting, active, onMain, options }: { 
         {/* Finished something you haven't opened yet: a dot at the end of the row, just left of the options when they show. */}
         {ready && <span aria-hidden className="size-[8px] shrink-0 rounded-[var(--radius-pill)] bg-success" />}
       </button>
+      {onHistory && (
+        <button
+          type="button"
+          onClick={() => ref.current && onHistory(ref.current)}
+          aria-label={`Chat history with ${agent.name.split(' - ')[0]}`}
+          aria-haspopup="dialog"
+          aria-expanded={expanded}
+          title="Chat history"
+          className={`absolute top-1/2 ${options ? 'right-[42px]' : 'right-[8px]'} -mt-[16px] flex size-[32px] cursor-pointer items-center justify-center rounded-[var(--radius-xs)] text-grey-600 transition-[opacity,background-color,color] duration-150 hover:bg-grey-200/60 hover:text-grey-950 group-focus-within/agent:opacity-100 group-hover/agent:opacity-100 [@media(hover:none)]:opacity-100 ${expanded ? 'bg-grey-200/60 text-grey-950 opacity-100' : 'opacity-0'} ${ring}`}
+        >
+          <Clock4 size={18} strokeWidth={STROKE} aria-hidden />
+        </button>
+      )}
       {options && (
         /* Stays up while its menu is open, even once the pointer has left the row. */
         <div className="absolute top-1/2 right-[8px] -mt-[16px] opacity-0 transition-opacity duration-150 group-focus-within/agent:opacity-100 group-hover/agent:opacity-100 has-[[aria-expanded=true]]:opacity-100 [@media(hover:none)]:opacity-100">
@@ -684,11 +749,11 @@ type TreeProps = {
 }
 
 /** One agent, or Buddy: its row and, when shown, its projects. */
-function AgentGroup({ onMain, options, ...props }: GroupProps & TreeProps & { onMain: () => void; options?: AgentOptions }) {
+function AgentGroup({ onMain, onHistory, expanded, options, ...props }: GroupProps & TreeProps & { onMain: () => void; onHistory?: (row: HTMLElement) => void; expanded: boolean; options?: AgentOptions }) {
   const { agent, page, activeId, working } = props
   return (
     <div>
-      <AgentRow agent={agent} working={working} done={props.done} waiting={props.waiting} active={page ? !page.all && page.agentId === agent.id : agent.threads.some((t) => t.id === activeId)} onMain={onMain} options={options} />
+      <AgentRow agent={agent} working={working} done={props.done} waiting={props.waiting} active={page ? !page.all && page.agentId === agent.id : agent.threads.some((t) => t.id === activeId)} expanded={expanded} onMain={onMain} onHistory={onHistory} options={options} />
       {SHOW_PROJECTS && <AgentTree {...props} />}
     </div>
   )

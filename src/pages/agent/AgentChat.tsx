@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-import { ArrowLeft, ChevronDown, CircleHelp, FolderOpenDot, Clock4, Folder, PanelLeft, Pin, RefreshCw, X } from 'lucide-react'
+import { ArrowLeft, ChevronDown, CircleHelp, FolderOpenDot, Clock4, Folder, Ellipsis, PanelLeft, Pin, RefreshCw, X } from 'lucide-react'
 import type { SettingsSection } from '../../components/settings/ProfileMenu'
 import { SkipLink } from '../../components/layout/SkipLink'
 import { ChatSidebar, type ProjectPageRef } from '../../components/chat/ChatSidebar'
@@ -704,7 +704,7 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
   }
 
   const sidebar = (onClose?: () => void, folded = false) => (
-    <ChatSidebar rail={folded ? { onExpand: () => setCollapsed(false) } : undefined} onCollapse={onClose ? undefined : () => setCollapsed(true)} buddy={listed(buddy)} agents={agents.map(listed)} activeId={home || browsing ? '' : activeId} working={working} done={done} waiting={waiting} onSelect={select} onRename={rename} onDelete={remove} onNewChat={(agent, project) => newChat(agent.id, project)} onHome={goHome} onProjects={openProjects} onDashboards={openDashboards} browsing={browsing && !dashboardsOpen} workHidden={workHidden} here={onClose ? !wide && drawer : wide && !collapsed} workReady={workReady} onWorkHidden={setWorkHidden} pins={pins} onPins={changePins} onCreateAgent={startCreate} pinnedAgents={pinnedAgents} onPinAgent={pinAgent} onDeleteAgent={deleteAgent} projects={projects} onRenameProject={renameProject} onRemoveProject={(agent, id) => removeProject(agent.id, id)} page={page ?? undefined} onOpenProject={(agent, projectId, forAll) => {
+    <ChatSidebar rail={folded ? { onExpand: () => setCollapsed(false) } : undefined} onCollapse={onClose ? undefined : () => setCollapsed(true)} buddy={listed(buddy)} agents={agents.map(listed)} activeId={home || browsing ? '' : activeId} working={working} done={done} waiting={waiting} onSelect={select} onRename={rename} onDelete={remove} onNewChat={(agent, project) => newChat(agent.id, project)} onHome={goHome} onProjects={openProjects} onDashboards={openDashboards} browsing={browsing && !dashboardsOpen} workHidden={workHidden} here={onClose ? !wide && drawer : wide && !collapsed} workReady={workReady} onWorkHidden={setWorkHidden} pins={pins} onPins={changePins} onCreateAgent={startCreate} pinnedAgents={pinnedAgents} onPinAgent={pinAgent} onDeleteAgent={deleteAgent} onMoveThread={moveThread} onCreateProject={createProject} projects={projects} onRenameProject={renameProject} onRemoveProject={(agent, id) => removeProject(agent.id, id)} page={page ?? undefined} onOpenProject={(agent, projectId, forAll) => {
       setPage({ agentId: agent.id, projectId, all: forAll })
       setHome(false)
       setDrawer(false)
@@ -1196,7 +1196,7 @@ export function AgentChat({ startOnboarding = false }: { /** Straight after logi
               title={page ? 'Chat history' : 'Threads'}
               className={`flex size-[34px] cursor-pointer items-center justify-center rounded-[var(--radius-card)] border-[0.25px] border-solid border-grey-200 transition-colors hover:bg-grey-50 hover:text-grey-950 ${shown === 'history' || shown === 'index' ? 'bg-grey-50 text-grey-950' : 'bg-surface text-grey-950'} ${ring}`}
             >
-              <Clock4 size={18} strokeWidth={1.6} aria-hidden />
+              {page ? <Clock4 size={18} strokeWidth={1.6} aria-hidden /> : <Ellipsis size={18} strokeWidth={1.6} aria-hidden />}
             </button>
               </>
             )}
