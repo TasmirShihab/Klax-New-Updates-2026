@@ -20,6 +20,18 @@ is a timer (`BUILD_MS` in `src/lib/dashboards.ts`) followed by a canned answer.
 Pushed to `main`. **Not deployed:** `dev` (what Blocks deploys) and the live
 site are unchanged.
 
+### Home page: choose the agent, then the project
+
+- The home page message box now has an agent chooser first, then
+  **Choose Project** beside it: **Buddy ▾ | Choose Project ▾**.
+- **Buddy is selected by default.** The menu lists Buddy first, then every
+  agent; picking one addresses the box to it (the placeholder becomes "Write
+  to Scout", and so on). Picking Buddy goes back.
+- The chooser was already built but hidden; it is now on
+  (`SHOW_AGENT_CHOICE = true` in `src/components/chat/ChatComposer.tsx`).
+  Its old last option, "New agent with Buddy", is replaced by Buddy at the top.
+  In code, no agent chosen (`homeAgent` undefined in `AgentChat`) means Buddy.
+
 ### Agent settings: View only tag
 
 - Agents can be shared with someone to **view** or to **edit**. When you open

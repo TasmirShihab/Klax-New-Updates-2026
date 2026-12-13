@@ -2,8 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowUp, AudioLines, ChevronDown, FolderOpenDot, Mic, Plus, SlidersHorizontal, Square, type LucideIcon } from 'lucide-react'
 import { MenuButton, ring } from './Menu'
 import { VoiceBar } from './VoiceBar'
-import { TintIcon } from '../ui/Icon'
-import iconAgents from '../../assets/icons/menu-agents.svg'
+import { BuddyFace } from '../buddy'
 import type { ChatAgent, Project } from '../../lib/agentChat'
 
 /** One line of text in a chat; on home there is room for more. Both include 6px above it. */
@@ -14,8 +13,8 @@ const FIELD_MAX = 384
 const DICTATED = 'Give me a quick update on where this stands'
 const STROKE = 1.6
 
-/** "Choose Agent" on the home page's box. Hidden for now; set to true to bring it back. */
-const SHOW_AGENT_CHOICE: boolean = false
+/** Who the home page's box is for, ahead of the project: Buddy by default, or any agent. */
+const SHOW_AGENT_CHOICE: boolean = true
 
 function ToolButton({ icon: Icon, label, onClick }: { icon: LucideIcon; label: string; onClick?: () => void }) {
   return (
@@ -178,22 +177,22 @@ export function ChatComposer({
         {SHOW_AGENT_CHOICE && onAgent && agents && (
           <>
             <MenuButton
-              label={agent ? `Agent: ${agent.name}. Change agent` : 'Choose agent'}
+              label={`Agent: ${agent ? agent.name.split(' - ')[0] : 'Buddy'}. Change agent`}
               title="Choose agent"
               buttonClass="flex h-[30px] max-w-full cursor-pointer items-center gap-[8px] rounded-[var(--radius-pill)] px-[8px] text-sm font-medium text-grey-900 transition-colors hover:bg-grey-100 hover:text-grey-950"
               menuClass="bottom-[calc(100%+6px)] left-0 max-h-[320px] overflow-y-auto"
               items={[
+                { label: 'Buddy', icon: <BuddyFace size={20} />, selected: !agent, onSelect: () => onAgent(undefined) },
                 ...agents.map((a) => ({
                   label: a.name.split(' - ')[0],
                   icon: a.avatar ? <img src={a.avatar} alt="" className="size-[20px] rounded-[var(--radius-pill)] object-cover" /> : undefined,
                   selected: a.id === agent?.id,
                   onSelect: () => onAgent(a.id),
                 })),
-                { label: 'New agent with Buddy', icon: <Plus size={16} strokeWidth={STROKE} aria-hidden />, selected: !agent, onSelect: () => onAgent(undefined) },
               ]}
             >
-              {agent?.avatar ? <img src={agent.avatar} alt="" className="size-[20px] shrink-0 rounded-[var(--radius-pill)] object-cover" /> : <TintIcon src={iconAgents} size={20} />}
-              <span className="truncate">{agent ? agent.name.split(' - ')[0] : 'Choose Agent'}</span>
+              {agent?.avatar ? <img src={agent.avatar} alt="" className="size-[20px] shrink-0 rounded-[var(--radius-pill)] object-cover" /> : <BuddyFace size={20} />}
+              <span className="truncate">{agent ? agent.name.split(' - ')[0] : 'Buddy'}</span>
               <ChevronDown size={16} strokeWidth={STROKE} aria-hidden className="hidden shrink-0 text-grey-600 @md/main:block" />
             </MenuButton>
             <span aria-hidden className="mx-[6px] mt-[7px] h-[16px] w-px shrink-0 bg-rule-strong" />
