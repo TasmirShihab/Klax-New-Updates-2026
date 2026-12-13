@@ -27,7 +27,10 @@ site are unchanged.
   sidebar, grouped Today / Yesterday / Previous 7 days / Earlier, with
   New chat and per-chat rename, delete and move-to-project. This is the same
   panel version 1 has.
-- **Temporary, for one or two weeks** while the history design is settled.
+- **Temporary, for one or two weeks.** The backend is not ready yet for
+  single-thread conversation (one continuous conversation per agent), so for
+  now each agent keeps separate chats, and this history icon is how you get
+  back to them. It goes away once the backend supports a single thread.
   It is switched on by `SHOW_HISTORY = true` in
   `src/components/chat/ChatSidebar.tsx`; set it to `false` to hide it. When it
   is removed for good, delete `src/components/chat/AgentFlyout.tsx` (copied
